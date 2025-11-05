@@ -1,0 +1,15 @@
+# 忽略依赖包目录
+# 这些目录应该在部署时通过包管理器（npm, yarn, pip）重新安装
+################################
+cuda-11.8/
+venv/
+data/
+package/
+videos/
+__pycache__/
+runs/
+*.pth
+*.ckpt
+*.zip
+*.mp4
+*.pt
