@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/cbpm/wx/mamba_research/tools/train_app_mamba.py", line 342, in <module>
+    train(args)
+  File "/home/cbpm/wx/mamba_research/tools/train_app_mamba.py", line 266, in train
+    train_set = AppEmbedWindowDataset(args.train_npz_root, window=args.window, stride=args.stride, jitter=args.jitter)
+  File "/home/cbpm/wx/mamba_research/tools/train_app_mamba.py", line 67, in __init__
+    feats = z["feats"]
+  File "/home/cbpm/miniconda3/envs/mamba-env-wx/lib/python3.10/site-packages/numpy/lib/npyio.py", line 263, in __getitem__
+    raise KeyError(f"{key} is not a file in the archive")
+KeyError: 'feats is not a file in the archive'

@@ -1,0 +1,15 @@
+name: mamba-env-wx
+channels:
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/main/
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free/
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/pytorch/
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge/
+  - defaults
+dependencies:
+  - python=3.10
+  - numpy=1.26.4
+  - scipy=1.11.4
+  - ultralytics
+  - opencv
+  - numpy-base=1.26.4
+prefix: /home/cbpm/miniconda3/envs/mamba-env-wx

@@ -1,0 +1,4 @@
+
+=== MOT Metrics (IoU = 0.50, fmt = mot15-2D, path = official) ===
+               IDF1    IDP    IDR   MOTA  MOTP Recall Precision IDSW   FP  FN    GT  Pred
+MambaTracker 67.54% 61.40% 75.05% 68.90% 0.135 95.82%    78.39%   94 4869 770 18433 22532

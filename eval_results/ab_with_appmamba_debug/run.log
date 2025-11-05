@@ -1,0 +1,10 @@
+[11:15:50] INFO: YOLO weights = runs_fisheye/yolov8m_fisheye_8gpu_amp/weights/best.pt
+[11:15:50] WARNING: [AppMamba] load_state_dict(strict=False). missing=26, unexpected=24
+[11:15:50] INFO: [AppMamba] Loaded weights: models/app_mamba_encoder_v1.pth
+[11:15:50] INFO: [AppMamba] init ok. device=cuda
+[11:15:50] INFO: seq_dir = data/splits/fisheye_test, frames = 5132
+[11:15:50] INFO: Writing logs to eval_results/ab_with_appmamba_debug/run.log, debug JSONL to eval_results/ab_with_appmamba_debug/debug.jsonl
+[11:15:51] INFO: [f1] dets(high/low)=2/0 matched(high/low)=0/0 new=2 conf_out=0 active=0
+[11:15:51] INFO: [f2] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=0 active=2
+[11:15:51] INFO: [f3] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2
+[11:15:51] WARNING: [AppMamba] fused-kernel misaligned; fallback to CPU for this window.

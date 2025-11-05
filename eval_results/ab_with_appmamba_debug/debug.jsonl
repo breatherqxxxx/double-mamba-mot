@@ -1,0 +1,5 @@
+{"frame_id": 1, "n_tracks_before": 0, "n_active": 0, "n_det_high": 2, "n_det_low": 0, "matched_high": 0, "matched_low": 0, "new_tracks": 2, "confirmed_out": 0, "frame": 1, "n_dets": 2}
+{"frame_id": 2, "n_tracks_before": 2, "n_active": 2, "n_det_high": 2, "n_det_low": 0, "matched_high": 2, "matched_low": 0, "new_tracks": 0, "confirmed_out": 0, "frame": 2, "n_dets": 2}
+{"frame_id": 3, "n_tracks_before": 2, "n_active": 2, "n_det_high": 2, "n_det_low": 0, "matched_high": 2, "matched_low": 0, "new_tracks": 0, "confirmed_out": 2, "frame": 3, "n_dets": 2}
+{"frame_id": 4, "n_tracks_before": 2, "n_active": 2, "n_det_high": 2, "n_det_low": 0, "matched_high": 2, "matched_low": 0, "new_tracks": 0, "confirmed_out": 2, "frame": 4, "n_dets": 2}
+{"frame_id": 5, "n_tracks_before": 2, "n_active": 2, "n_det_high": 2, "n_det_low": 0, "matched_high": 2, "matched_low": 0, "new_tracks": 0, "confirmed_out": 2, "frame": 5, "n_dets": 2}
