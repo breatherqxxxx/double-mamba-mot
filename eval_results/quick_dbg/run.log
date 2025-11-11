@@ -1,0 +1,107 @@
+[14:40:53] INFO: YOLO weights = runs_fisheye/yolov8m_fisheye_8gpu_amp/weights/best.pt
+[14:40:53] INFO: [ReID] loaded: models/reid_backbone_market_r50_b128.eval.pth
+[14:40:53] INFO: seq_dir = data/splits/fisheye_test, frames = 5132
+[14:40:53] INFO: Writing logs to eval_results/quick_dbg/run.log, debug JSONL to eval_results/quick_dbg/debug.jsonl
+[14:40:54] INFO: [app] use_app=0.00, hard_reject=0.00, fresh=0.00, alpha=0.16 pairs=0 pruned=0 prate=0.00
+[14:40:54] INFO: [f1] dets(high/low)=2/0 matched(high/low)=0/0 new=2 conf_out=0 active=0 total_lines=0
+[14:40:54] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.00 pairs=4 pruned=0 prate=0.00
+[14:40:54] INFO: [f2] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=0 active=2 total_lines=0
+[14:40:54] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.00 pairs=4 pruned=0 prate=0.00
+[14:40:54] INFO: [f3] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=2
+[14:41:00] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.11 pairs=4 pruned=0 prate=0.00
+[14:41:00] INFO: [f100] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=170
+[14:41:07] INFO: [app] use_app=0.75, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=16 pruned=0 prate=0.00
+[14:41:07] INFO: [f200] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=399
+[14:41:07] INFO: [flush] wrote 399 lines so far -> eval_results/quick_dbg/track.txt
+[14:41:16] INFO: [app] use_app=0.75, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=16 pruned=0 prate=0.00
+[14:41:16] INFO: [f300] dets(high/low)=4/0 matched(high/low)=2/0 new=2 conf_out=2 active=4 total_lines=655
+[14:41:24] INFO: [app] use_app=0.75, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=16 pruned=0 prate=0.00
+[14:41:24] INFO: [f400] dets(high/low)=4/0 matched(high/low)=2/0 new=2 conf_out=2 active=4 total_lines=918
+[14:41:24] INFO: [flush] wrote 918 lines so far -> eval_results/quick_dbg/track.txt
+[14:41:32] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:41:32] INFO: [f500] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=1162
+[14:41:40] INFO: [app] use_app=0.75, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=16 pruned=0 prate=0.00
+[14:41:40] INFO: [f600] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=1426
+[14:41:40] INFO: [flush] wrote 1426 lines so far -> eval_results/quick_dbg/track.txt
+[14:41:47] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.22 pairs=4 pruned=0 prate=0.00
+[14:41:47] INFO: [f700] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=1656
+[14:41:54] INFO: [app] use_app=0.75, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=16 pruned=0 prate=0.00
+[14:41:54] INFO: [f800] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=1902
+[14:41:54] INFO: [flush] wrote 1902 lines so far -> eval_results/quick_dbg/track.txt
+[14:42:02] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.11 pairs=4 pruned=0 prate=0.00
+[14:42:02] INFO: [f900] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=1 active=2 total_lines=2110
+[14:42:08] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=9 pruned=0 prate=0.00
+[14:42:08] INFO: [f1000] dets(high/low)=3/0 matched(high/low)=3/0 new=0 conf_out=2 active=3 total_lines=2356
+[14:42:08] INFO: [flush] wrote 2356 lines so far -> eval_results/quick_dbg/track.txt
+[14:42:16] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.00 pairs=4 pruned=0 prate=0.00
+[14:42:16] INFO: [f1100] dets(high/low)=2/0 matched(high/low)=1/0 new=1 conf_out=1 active=2 total_lines=2542
+[14:42:24] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:42:24] INFO: [f1200] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=2776
+[14:42:24] INFO: [flush] wrote 2776 lines so far -> eval_results/quick_dbg/track.txt
+[14:42:32] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:42:32] INFO: [f1300] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=2 active=4 total_lines=3028
+[14:42:41] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=42 pruned=0 prate=0.00
+[14:42:41] INFO: [f1400] dets(high/low)=6/0 matched(high/low)=4/0 new=2 conf_out=4 active=7 total_lines=3365
+[14:42:41] INFO: [flush] wrote 3365 lines so far -> eval_results/quick_dbg/track.txt
+[14:42:51] INFO: [app] use_app=0.80, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=20 pruned=0 prate=0.00
+[14:42:51] INFO: [f1500] dets(high/low)=5/0 matched(high/low)=3/0 new=2 conf_out=3 active=4 total_lines=3671
+[14:43:00] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=25 pruned=0 prate=0.00
+[14:43:00] INFO: [f1600] dets(high/low)=5/0 matched(high/low)=3/0 new=2 conf_out=3 active=5 total_lines=4034
+[14:43:00] INFO: [flush] wrote 4034 lines so far -> eval_results/quick_dbg/track.txt
+[14:43:10] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.05 pairs=25 pruned=0 prate=0.00
+[14:43:10] INFO: [f1700] dets(high/low)=5/0 matched(high/low)=3/0 new=2 conf_out=3 active=5 total_lines=4410
+[14:43:21] INFO: [app] use_app=0.80, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=25 pruned=0 prate=0.00
+[14:43:21] INFO: [f1800] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=4 active=5 total_lines=4795
+[14:43:21] INFO: [flush] wrote 4795 lines so far -> eval_results/quick_dbg/track.txt
+[14:43:30] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:43:30] INFO: [f1900] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=5083
+[14:43:39] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:43:39] INFO: [f2000] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=5369
+[14:43:39] INFO: [flush] wrote 5369 lines so far -> eval_results/quick_dbg/track.txt
+[14:43:48] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:43:48] INFO: [f2100] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=5649
+[14:43:57] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:43:57] INFO: [f2200] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=5930
+[14:43:57] INFO: [flush] wrote 5930 lines so far -> eval_results/quick_dbg/track.txt
+[14:44:06] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:44:06] INFO: [f2300] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=6209
+[14:44:15] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:44:15] INFO: [f2400] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=2 active=4 total_lines=6487
+[14:44:15] INFO: [flush] wrote 6487 lines so far -> eval_results/quick_dbg/track.txt
+[14:44:24] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:44:24] INFO: [f2500] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=2 active=4 total_lines=6790
+[14:44:33] INFO: [app] use_app=0.80, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=25 pruned=0 prate=0.00
+[14:44:33] INFO: [f2600] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=2 active=5 total_lines=7088
+[14:44:33] INFO: [flush] wrote 7088 lines so far -> eval_results/quick_dbg/track.txt
+[14:44:43] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=36 pruned=0 prate=0.00
+[14:44:43] INFO: [f2700] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=3 active=6 total_lines=7397
+[14:44:53] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=25 pruned=0 prate=0.00
+[14:44:53] INFO: [f2800] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=3 active=5 total_lines=7819
+[14:44:53] INFO: [flush] wrote 7819 lines so far -> eval_results/quick_dbg/track.txt
+[14:45:03] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=36 pruned=0 prate=0.00
+[14:45:03] INFO: [f2900] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=2 active=6 total_lines=8204
+[14:45:13] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=36 pruned=0 prate=0.00
+[14:45:13] INFO: [f3000] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=4 active=6 total_lines=8636
+[14:45:13] INFO: [flush] wrote 8636 lines so far -> eval_results/quick_dbg/track.txt
+[14:45:23] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=36 pruned=0 prate=0.00
+[14:45:23] INFO: [f3100] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=3 active=6 total_lines=9064
+[14:45:33] INFO: [app] use_app=0.67, hard_reject=0.00, fresh=0.82, alpha=0.05 pairs=36 pruned=0 prate=0.00
+[14:45:33] INFO: [f3200] dets(high/low)=6/0 matched(high/low)=4/0 new=2 conf_out=2 active=6 total_lines=9483
+[14:45:33] INFO: [flush] wrote 9483 lines so far -> eval_results/quick_dbg/track.txt
+[14:45:43] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=36 pruned=0 prate=0.00
+[14:45:43] INFO: [f3300] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=4 active=6 total_lines=9900
+[14:45:53] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=25 pruned=0 prate=0.00
+[14:45:53] INFO: [f3400] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=3 active=5 total_lines=10315
+[14:45:53] INFO: [flush] wrote 10315 lines so far -> eval_results/quick_dbg/track.txt
+[14:46:03] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=25 pruned=0 prate=0.00
+[14:46:03] INFO: [f3500] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=3 active=5 total_lines=10734
+[14:46:13] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=25 pruned=0 prate=0.00
+[14:46:13] INFO: [f3600] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=4 active=5 total_lines=11130
+[14:46:13] INFO: [flush] wrote 11130 lines so far -> eval_results/quick_dbg/track.txt
+[14:46:22] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.10 pairs=25 pruned=0 prate=0.00
+[14:46:22] INFO: [f3700] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=4 active=5 total_lines=11512
+[14:46:31] INFO: [app] use_app=0.83, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=30 pruned=0 prate=0.00
+[14:46:31] INFO: [f3800] dets(high/low)=6/0 matched(high/low)=4/0 new=2 conf_out=4 active=5 total_lines=11902
+[14:46:31] INFO: [flush] wrote 11902 lines so far -> eval_results/quick_dbg/track.txt
+[14:46:36] WARNING: ===> KeyboardInterrupt: 提前结束，正在安全落盘...
+[14:46:36] INFO: [DONE] wrote 12100 lines -> eval_results/quick_dbg/track.txt

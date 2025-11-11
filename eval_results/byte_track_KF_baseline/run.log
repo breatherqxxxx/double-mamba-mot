@@ -1,8 +1,0 @@
-[10:13:24] INFO: YOLO weights = runs_fisheye/yolov8m_fisheye_8gpu_amp/weights/best.pt
-[10:13:24] WARNING: CUDA not available, running on CPU. AppMamba may be very slow or fail.
-[10:13:25] INFO: Using standard ByteTrack
-[10:13:25] INFO: seq_dir = data/splits/fisheye_test, frames = 5132
-[10:13:25] INFO: Writing logs to eval_results/byte_track_KF_baseline/run.log
-[10:13:25] INFO: [f1] dets(high/low)=2/0 matched(high/low)=0/0 new=2 conf_out=0 active=0
-[10:13:26] INFO: [f2] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=0 active=2
-[10:13:26] INFO: [f3] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2

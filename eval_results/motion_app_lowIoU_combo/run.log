@@ -1,0 +1,129 @@
+[11:16:14] INFO: YOLO weights = runs_fisheye/yolov8m_fisheye_8gpu_amp/weights/best.pt
+[11:16:15] INFO: [ReID] loaded: models/reid_backbone_market_r50_b128.eval.pth | missing=5 unexpected=4
+[11:16:15] INFO: [AppMamba] Loaded: models/app_mamba_RETRAINED_v2.pth | in_dim=128
+[11:16:15] INFO: Using MotionMamba + AppMamba
+[11:16:15] INFO: seq_dir = data/splits/fisheye_test, frames = 5132
+[11:16:15] INFO: Writing logs to eval_results/motion_app_lowIoU_combo/run.log
+[11:16:16] INFO: [f1] dets(high/low)=2/0 matched(high/low)=0/0 new=2 conf_out=0 active=0  total_lines=0
+[11:16:16] INFO: [f2] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=0 active=2  total_lines=0
+[11:16:16] INFO: [f3] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2  total_lines=0
+[11:16:22] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:16:22] INFO: [f100] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2  total_lines=193
+[11:16:29] INFO: [app] use_app=1.00, hard_reject=0.12, fresh=0.82, alpha=0.5
+[11:16:29] INFO: [f200] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=495
+[11:16:36] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:16:36] INFO: [f300] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=824
+[11:16:36] INFO: [flush] wrote 828 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:16:43] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:16:43] INFO: [f400] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=3  total_lines=1162
+[11:16:50] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:16:50] INFO: [f500] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=1490
+[11:16:58] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:16:58] INFO: [f600] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=1842
+[11:16:58] INFO: [flush] wrote 1846 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:17:04] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:04] INFO: [f700] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2  total_lines=2100
+[11:17:11] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:11] INFO: [f800] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=2395
+[11:17:18] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:18] INFO: [f900] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2  total_lines=2666
+[11:17:18] INFO: [flush] wrote 2668 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:17:25] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:25] INFO: [f1000] dets(high/low)=3/0 matched(high/low)=3/0 new=0 conf_out=3 active=3  total_lines=2947
+[11:17:32] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:32] INFO: [f1100] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2  total_lines=3193
+[11:17:39] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:17:39] INFO: [f1200] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=3504
+[11:17:39] INFO: [flush] wrote 3508 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:17:46] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:46] INFO: [f1300] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=3819
+[11:17:54] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:17:55] INFO: [f1400] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=7  total_lines=4245
+[11:18:04] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:18:04] INFO: [f1500] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=4657
+[11:18:04] INFO: [flush] wrote 4661 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:18:12] INFO: [app] use_app=1.00, hard_reject=0.04, fresh=0.82, alpha=0.5
+[11:18:12] INFO: [f1600] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=5095
+[11:18:21] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:18:22] INFO: [f1700] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=5539
+[11:18:31] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:18:31] INFO: [f1800] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=6031
+[11:18:31] INFO: [flush] wrote 6035 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:18:39] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:18:39] INFO: [f1900] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=6428
+[11:18:47] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:18:47] INFO: [f2000] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=6828
+[11:18:54] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:18:54] INFO: [f2100] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=7228
+[11:18:54] INFO: [flush] wrote 7232 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:19:01] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:19:01] INFO: [f2200] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=7628
+[11:19:09] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:19:09] INFO: [f2300] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=8025
+[11:19:16] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:19:16] INFO: [f2400] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=8417
+[11:19:16] INFO: [flush] wrote 8421 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:19:24] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:19:24] INFO: [f2500] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=8827
+[11:19:32] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:19:32] INFO: [f2600] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=9249
+[11:19:39] INFO: [app] use_app=1.00, hard_reject=0.08, fresh=0.82, alpha=0.5
+[11:19:39] INFO: [f2700] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6  total_lines=9666
+[11:19:39] INFO: [flush] wrote 9672 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:19:49] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:19:49] INFO: [f2800] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=10203
+[11:19:57] INFO: [app] use_app=1.00, hard_reject=0.07, fresh=0.82, alpha=0.5
+[11:19:57] INFO: [f2900] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=5 active=5  total_lines=10698
+[11:20:06] INFO: [app] use_app=1.00, hard_reject=0.16, fresh=0.82, alpha=0.5
+[11:20:06] INFO: [f3000] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=11255
+[11:20:06] INFO: [flush] wrote 11260 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:20:15] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:20:15] INFO: [f3100] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=5 active=6  total_lines=11756
+[11:20:25] INFO: [app] use_app=1.00, hard_reject=0.11, fresh=0.82, alpha=0.5
+[11:20:25] INFO: [f3200] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6  total_lines=12276
+[11:20:33] INFO: [app] use_app=1.00, hard_reject=0.16, fresh=0.82, alpha=0.5
+[11:20:33] INFO: [f3300] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=12773
+[11:20:33] INFO: [flush] wrote 12778 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:20:42] INFO: [app] use_app=1.00, hard_reject=0.20, fresh=0.82, alpha=0.5
+[11:20:42] INFO: [f3400] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=13296
+[11:20:51] INFO: [app] use_app=1.00, hard_reject=0.16, fresh=0.82, alpha=0.5
+[11:20:51] INFO: [f3500] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=13790
+[11:20:59] INFO: [app] use_app=1.00, hard_reject=0.12, fresh=0.82, alpha=0.5
+[11:20:59] INFO: [f3600] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=14272
+[11:20:59] INFO: [flush] wrote 14277 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:21:07] INFO: [app] use_app=1.00, hard_reject=0.04, fresh=0.82, alpha=0.5
+[11:21:07] INFO: [f3700] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=14768
+[11:21:15] INFO: [app] use_app=1.00, hard_reject=0.08, fresh=0.82, alpha=0.5
+[11:21:15] INFO: [f3800] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=15278
+[11:21:24] INFO: [app] use_app=1.00, hard_reject=0.06, fresh=0.82, alpha=0.5
+[11:21:24] INFO: [f3900] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6  total_lines=15797
+[11:21:24] INFO: [flush] wrote 15803 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:21:32] INFO: [app] use_app=1.00, hard_reject=0.12, fresh=0.82, alpha=0.5
+[11:21:32] INFO: [f4000] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=16297
+[11:21:40] INFO: [app] use_app=1.00, hard_reject=0.12, fresh=0.82, alpha=0.5
+[11:21:40] INFO: [f4100] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=16798
+[11:21:48] INFO: [app] use_app=1.00, hard_reject=0.08, fresh=0.82, alpha=0.5
+[11:21:48] INFO: [f4200] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5  total_lines=17295
+[11:21:48] INFO: [flush] wrote 17300 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:21:57] INFO: [app] use_app=1.00, hard_reject=0.03, fresh=0.82, alpha=0.5
+[11:21:57] INFO: [f4300] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=5 active=6  total_lines=17812
+[11:22:07] INFO: [app] use_app=1.00, hard_reject=0.10, fresh=0.82, alpha=0.5
+[11:22:07] INFO: [f4400] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=5 active=5  total_lines=18383
+[11:22:15] INFO: [app] use_app=1.00, hard_reject=0.21, fresh=0.82, alpha=0.5
+[11:22:15] INFO: [f4500] dets(high/low)=7/0 matched(high/low)=6/0 new=1 conf_out=6 active=6  total_lines=18904
+[11:22:15] INFO: [flush] wrote 18910 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:22:25] INFO: [app] use_app=1.00, hard_reject=0.05, fresh=0.82, alpha=0.5
+[11:22:25] INFO: [f4600] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=4 active=4  total_lines=19500
+[11:22:34] INFO: [app] use_app=1.00, hard_reject=0.22, fresh=0.82, alpha=0.5
+[11:22:34] INFO: [f4700] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6  total_lines=20051
+[11:22:43] INFO: [app] use_app=1.00, hard_reject=0.14, fresh=0.82, alpha=0.5
+[11:22:43] INFO: [f4800] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6  total_lines=20638
+[11:22:43] INFO: [flush] wrote 20644 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:22:52] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:22:52] INFO: [f4900] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6  total_lines=21151
+[11:23:01] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.5
+[11:23:01] INFO: [f5000] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4  total_lines=21736
+[11:23:10] INFO: [app] use_app=1.00, hard_reject=0.22, fresh=0.82, alpha=0.5
+[11:23:10] INFO: [f5100] dets(high/low)=7/0 matched(high/low)=6/0 new=1 conf_out=6 active=7  total_lines=22250
+[11:23:10] INFO: [flush] wrote 22256 lines so far -> eval_results/motion_app_lowIoU_combo/track.txt
+[11:23:13] INFO: [DONE] wrote 22466 lines -> eval_results/motion_app_lowIoU_combo/track.txt

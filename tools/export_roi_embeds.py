@@ -1,8 +1,5 @@
 # tools/export_roi_embeds.py
-import os
-import sys
-import argparse
-import csv
+import os, argparse, csv
 from collections import defaultdict
 from typing import List, Tuple, Dict
 
@@ -12,49 +9,66 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# ====== 模型：ResNet18 → 512D，ImageNet 归一化 ======
-class AppearanceEncoder(nn.Module):
-    def __init__(self, out_dim: int = 512):
+# --------------------- ReID Backbone (ResNet50 + BNNeck) ---------------------
+class BNNeck(nn.Module):
+    def __init__(self, dim=2048):
         super().__init__()
-        from torchvision.models import resnet18, ResNet18_Weights
-        backbone = resnet18(weights=ResNet18_Weights.DEFAULT)
-        in_dim = backbone.fc.in_features
-        backbone.fc = nn.Identity()  # 输出 512D
-        self.backbone = backbone
-        self.proj = nn.Identity() if out_dim == in_dim else nn.Linear(in_dim, out_dim)
+        self.bn = nn.BatchNorm1d(dim, affine=True)  # 与转换后的 head.* 对齐
+    def forward(self, x):
+        return self.bn(x)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x: [N,3,H,W], 已经是 float32、ImageNetNormalize
-        feat = self.backbone(x)     # [N,512]
-        emb = self.proj(feat)       # [N,512]（或 out_dim）
-        emb = F.normalize(emb, dim=1)
-        return emb
+class ReIDBackbone(nn.Module):
+    """
+    与 eval_reid_market.py 一致的结构命名：self.base / self.head
+    - base: torchvision resnet50，保留 avgpool，fc=Identity => 输出 [N,2048]
+    - head: BNNeck，输出 [N,2048]，再做 L2 norm
+    """
+    def __init__(self):
+        super().__init__()
+        from torchvision.models import resnet50, ResNet50_Weights
+        m = resnet50(weights=None)  # 不要自动加载 ImageNet权重；我们要加载你训练好的 ckpt
+        m.fc = nn.Identity()
+        self.base = m
+        self.head = BNNeck(2048)
 
-# ====== 工具函数 ======
+    def forward(self, x):
+        f = self.base(x)           # [N,2048]
+        f = self.head(f)           # BNNeck
+        f = F.normalize(f, dim=1)  # L2
+        return f                   # [N,2048]
+
+def smart_load(model: nn.Module, ckpt_path: str):
+    sd = torch.load(ckpt_path, map_location="cpu")
+    # 期望是 unpack+convert 后的键：base.* / head.*
+    base_sd = {k.split("base.",1)[1]: v for k,v in sd.items() if k.startswith("base.")}
+    head_sd = {k.split("head.",1)[1]: v for k,v in sd.items() if k.startswith("head.")}
+    miss = []
+    miss += list(model.base.load_state_dict(base_sd, strict=True).missing_keys)
+    miss += list(model.head.load_state_dict(head_sd, strict=True).missing_keys)
+    print(f"[load] base: {len(base_sd)} params, head: {len(head_sd)} params, missing={len(miss)}")
+
+# --------------------------- IO & Utils --------------------------------------
 IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1,3,1,1)
 IMAGENET_STD  = torch.tensor([0.229, 0.224, 0.225]).view(1,3,1,1)
 
-def bgr_crop_to_tensor(batch_bgr: List[np.ndarray], img_size: int, device: torch.device) -> torch.Tensor:
-    """OpenCV BGR 裁剪 → RGB → contiguous float32 → [N,3,H,W] → Normalize"""
+def bgr_crops_to_tensor(batch_bgr: List[np.ndarray], img_h: int, img_w: int, device: torch.device) -> torch.Tensor:
     out = []
     for img in batch_bgr:
         if img is None or img.size == 0:
-            img = np.zeros((img_size, img_size, 3), dtype=np.uint8)
+            img = np.zeros((img_h, img_w, 3), dtype=np.uint8)
         else:
-            img = cv2.resize(img, (img_size, img_size), interpolation=cv2.INTER_LINEAR)
-        # BGR->RGB，并强制“正步长+连续内存+float32”
-        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        rgb = np.ascontiguousarray(rgb, dtype=np.float32) / 255.0  # [H,W,3], positive stride
-        chw = torch.from_numpy(rgb).permute(2,0,1).unsqueeze(0)    # [1,3,H,W]
+            img = cv2.resize(img, (img_w, img_h), interpolation=cv2.INTER_LINEAR)
+        rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        chw = torch.from_numpy(np.ascontiguousarray(rgb)).permute(2,0,1).unsqueeze(0)  # [1,3,H,W]
         out.append(chw)
-    x = torch.cat(out, dim=0)           # [N,3,H,W]
+    x = torch.cat(out, dim=0)
     x = (x - IMAGENET_MEAN) / IMAGENET_STD
-    return x.to(device)
+    return x.to(device, non_blocking=True)
 
 def list_sequences(root: str) -> List[str]:
-    """支持两种形态：
-    1) root 下有 img1/ 和 gt/gt.txt → 视为单序列；
-    2) root 下有多个子目录，每个子目录各自包含 img1/ 和 gt/gt.txt。
+    """root:
+       - 单序列: root/img1 + root/gt/gt.txt
+       - 多序列: root/<seq>/img1 + root/<seq>/gt/gt.txt
     """
     img1 = os.path.join(root, "img1")
     gt = os.path.join(root, "gt", "gt.txt")
@@ -63,37 +77,29 @@ def list_sequences(root: str) -> List[str]:
     subs = []
     for name in sorted(os.listdir(root)):
         d = os.path.join(root, name)
-        if not os.path.isdir(d):
-            continue
+        if not os.path.isdir(d): continue
         if os.path.isdir(os.path.join(d, "img1")) and os.path.isfile(os.path.join(d, "gt", "gt.txt")):
             subs.append(d)
     if len(subs) == 0:
-        raise FileNotFoundError(f"[export_roi_embeds] 找不到序列：{root} 既不是单序列，也没有子序列")
+        raise FileNotFoundError(f"[export_roi_embeds] 未找到有效序列: {root}")
     return subs
 
 def read_gt_tlwh(gt_path: str) -> Dict[int, List[Tuple[int,float,float,float,float]]]:
-    """读取 gt.txt（MOT1.1/15/16/17通用前6列），返回 {tid: [(frame,x,y,w,h), ...]}，按帧排序。
-       若存在第7列 'conf/vis' 则只取 >0 的行。
-    """
     tracks = defaultdict(list)
     with open(gt_path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
             s = line.strip()
-            if not s or s.startswith("#"):
-                continue
+            if not s or s.startswith("#"): continue
             parts = s.replace(";", ",").replace("\t", ",").split(",")
-            if len(parts) < 6:
-                continue
+            if len(parts) < 6: continue
             try:
-                frame = int(float(parts[0]))
-                tid   = int(float(parts[1]))
-                x     = float(parts[2]); y = float(parts[3])
-                w     = float(parts[4]); h = float(parts[5])
+                fid = int(float(parts[0])); tid = int(float(parts[1]))
+                x = float(parts[2]); y = float(parts[3]); w = float(parts[4]); h = float(parts[5])
+                # 可选置信度过滤
                 if len(parts) >= 7:
                     conf = float(parts[6])
-                    if conf <= 0:
-                        continue
-                tracks[tid].append((frame, x, y, w, h))
+                    if conf <= 0: continue
+                tracks[tid].append((fid, x, y, w, h))
             except Exception:
                 continue
     for tid in tracks:
@@ -101,31 +107,21 @@ def read_gt_tlwh(gt_path: str) -> Dict[int, List[Tuple[int,float,float,float,flo
     return tracks
 
 def build_frame_index(img_dir: str) -> Dict[int, str]:
-    """将 frame_id → 图像路径。优先按 MOT 命名 000001.jpg 推断，否则按排序从 1 递增匹配。"""
     files = [f for f in os.listdir(img_dir) if f.lower().endswith((".jpg",".jpeg",".png"))]
     if len(files) == 0:
-        raise FileNotFoundError(f"[export_roi_embeds] {img_dir} 没有图像")
+        raise FileNotFoundError(f"{img_dir} 没有图像")
     files_sorted = sorted(files)
-    # 尝试 6 位 / 7 位命名
-    cand_6 = os.path.join(img_dir, "{:06d}.jpg")
-    cand_6p= os.path.join(img_dir, "{:06d}.png")
-    if os.path.isfile(cand_6.format(1)) or os.path.isfile(cand_6p.format(1)):
-        idx = {}
-        n = len(files_sorted)
-        for i in range(1, n+1):
-            p1 = cand_6.format(i); p2 = cand_6p.format(i)
-            idx[i] = p1 if os.path.isfile(p1) else p2
-        return idx
-    cand_7 = os.path.join(img_dir, "{:07d}.jpg")
-    cand_7p= os.path.join(img_dir, "{:07d}.png")
-    if os.path.isfile(cand_7.format(1)) or os.path.isfile(cand_7p.format(1)):
-        idx = {}
-        n = len(files_sorted)
-        for i in range(1, n+1):
-            p1 = cand_7.format(i); p2 = cand_7p.format(i)
-            idx[i] = p1 if os.path.isfile(p1) else p2
-        return idx
-    # 兜底：按排序从 1 开始编号
+    cand = [
+        os.path.join(img_dir, "{:06d}.jpg"),
+        os.path.join(img_dir, "{:06d}.png"),
+        os.path.join(img_dir, "{:07d}.jpg"),
+        os.path.join(img_dir, "{:07d}.png"),
+    ]
+    for tmpl in cand:
+        if os.path.isfile(tmpl.format(1)):
+            n = len(files_sorted)
+            return {i+1: (tmpl.format(i+1)) for i in range(n)}
+    # fallback: 按排序编号
     return {i+1: os.path.join(img_dir, files_sorted[i]) for i in range(len(files_sorted))}
 
 def safe_crop(img: np.ndarray, tlwh: Tuple[float,float,float,float]) -> np.ndarray:
@@ -137,83 +133,83 @@ def safe_crop(img: np.ndarray, tlwh: Tuple[float,float,float,float]) -> np.ndarr
     y2 = max(0, min(int(np.ceil(y + h)), H-1))
     if x2 <= x1 or y2 <= y1:
         return np.zeros((10,10,3), dtype=np.uint8)
-    crop = img[y1:y2, x1:x2].copy()   # <- 关键：copy() 保证正步长
-    return crop
+    return img[y1:y2, x1:x2].copy()
 
-# ====== 主流程 ======
-def export_one_sequence(seq_dir: str, out_dir: str, img_size: int, batch_size: int, device: torch.device):
+# --------------------------- Export per sequence ------------------------------
+@torch.inference_mode()
+def export_one_sequence(seq_dir: str, out_dir: str, model: nn.Module, device: torch.device,
+                        img_h: int, img_w: int, batch_size: int, min_len: int, every_k: int):
     seq_name = os.path.basename(os.path.abspath(seq_dir))
     img_dir = os.path.join(seq_dir, "img1")
     gt_path = os.path.join(seq_dir, "gt", "gt.txt")
 
-    os.makedirs(out_dir, exist_ok=True)
-    seq_out_dir = os.path.join(out_dir, seq_name)
-    os.makedirs(seq_out_dir, exist_ok=True)
+    seq_out = os.path.join(out_dir, seq_name)
+    os.makedirs(seq_out, exist_ok=True)
 
-    # 模型
-    encoder = AppearanceEncoder(out_dim=512).to(device).eval()
-
-    # 数据
     frame_idx = build_frame_index(img_dir)
     tracks = read_gt_tlwh(gt_path)
 
-    # 统计
-    meta_rows = []  # 写 all_tracks.csv：seq,tid,count
-
-    # 为了加速，按每条轨迹逐帧导出，但编码时用 batch
+    meta_rows = []
     for tid, items in tracks.items():
+        # 采样 + 最小长度控制
+        items = items[::max(1, every_k)]
         crops, frames = [], []
         for (fid, x, y, w, h) in items:
-            img_path = frame_idx.get(fid, None)
-            if img_path is None or not os.path.isfile(img_path):
-                continue
-            img = cv2.imread(img_path)
-            if img is None:
-                continue
+            p = frame_idx.get(fid, None)
+            if p is None or not os.path.isfile(p): continue
+            img = cv2.imread(p)
+            if img is None: continue
             crop = safe_crop(img, (x,y,w,h))
-            crops.append(crop)
-            frames.append(fid)
+            crops.append(crop); frames.append(fid)
 
-        if len(crops) == 0:
+        if len(crops) < min_len:
             continue
 
-        # 批量编码
-        embeds = []
-        with torch.no_grad():
-            for i in range(0, len(crops), batch_size):
-                batch = crops[i:i+batch_size]
-                x = bgr_crop_to_tensor(batch, img_size=img_size, device=device)  # [B,3,H,W]
-                e = encoder(x).detach().cpu().numpy()  # [B,512]
-                embeds.append(e)
-        embeds = np.concatenate(embeds, axis=0).astype(np.float32)
+        feats = []
+        for i in range(0, len(crops), batch_size):
+            batch = crops[i:i+batch_size]
+            x = bgr_crops_to_tensor(batch, img_h=img_h, img_w=img_w, device=device)
+            f = model(x)                      # [B,2048], 已 L2 norm
+            feats.append(f.detach().cpu().numpy().astype(np.float32))
+        feats = np.concatenate(feats, axis=0)  # [T,2048]
 
-        # 保存 per-track
-        out_npz = os.path.join(seq_out_dir, f"tid_{tid}.npz")
-        np.savez_compressed(out_npz, embeds=embeds, frames=np.array(frames, dtype=np.int32))
+        np.savez_compressed(
+            os.path.join(seq_out, f"tid_{int(tid)}.npz"),
+            feats=feats, frames=np.asarray(frames, dtype=np.int32)
+        )
         meta_rows.append((seq_name, int(tid), int(len(frames))))
 
-    # 写个总览 CSV
-    meta_csv = os.path.join(seq_out_dir, "all_tracks.csv")
-    with open(meta_csv, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["seq","tid","len"])
-        w.writerows(meta_rows)
+    # 写 meta
+    with open(os.path.join(seq_out, "all_tracks.csv"), "w", newline="") as f:
+        w = csv.writer(f); w.writerow(["seq","tid","len"]); w.writerows(meta_rows)
+    print(f"[OK] {seq_name}: tracks={len(meta_rows)}, saved={seq_out}")
 
-    print(f"[OK] {seq_name}: tracks={len(meta_rows)}, saved to {seq_out_dir}")
+def parse_args():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seq_root", type=str, required=True, help="单序列或多序列根目录 (img1/ & gt/gt.txt)")
+    ap.add_argument("--out_dir",  type=str, required=True, help="导出目录，内含 <seq>/tid_*.npz")
+    ap.add_argument("--weights",  type=str, required=True, help="ReID eval 权重 (base./head. 命名)，例如 *.eval.pth")
+    ap.add_argument("--img_h", type=int, default=256)
+    ap.add_argument("--img_w", type=int, default=128)
+    ap.add_argument("--batch_size", type=int, default=256)
+    ap.add_argument("--min_len", type=int, default=4, help="过滤过短轨迹")
+    ap.add_argument("--every_k", type=int, default=1, help="抽帧步长（>=1）")
+    return ap.parse_args()
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--seq_root", type=str, required=True, help="单序列目录或包含多序列的根目录")
-    ap.add_argument("--out_dir", type=str, required=True, help="输出目录，内含 <seq_name>/tid_xxx.npz")
-    ap.add_argument("--img_size", type=int, default=128)
-    ap.add_argument("--batch_size", type=int, default=256)
-    args = ap.parse_args()
-
+    args = parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = ReIDBackbone().to(device).eval()
+    smart_load(model, args.weights)
+
     seqs = list_sequences(args.seq_root)
-    total_tracks = 0
+    os.makedirs(args.out_dir, exist_ok=True)
     for sd in seqs:
-        export_one_sequence(sd, args.out_dir, args.img_size, args.batch_size, device)
+        export_one_sequence(
+            sd, args.out_dir, model, device,
+            img_h=args.img_h, img_w=args.img_w,
+            batch_size=args.batch_size, min_len=args.min_len, every_k=args.every_k
+        )
     print("[DONE] export roi embeds finished.")
 
 if __name__ == "__main__":

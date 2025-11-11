@@ -1,225 +1,310 @@
+# -*- coding: utf-8 -*-
 import os
 import sys
-import argparse
-import logging
 import json
-from typing import List
+import time
+import glob
+import math
+import argparse
+import inspect
+from pathlib import Path
 
-import cv2
-from tqdm import tqdm
 import numpy as np
+import torch
+import torch.nn as nn
+import torchvision
+import torchvision.transforms as T
+from ultralytics import YOLO
 
-# 项目根到 sys.path
-THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.abspath(os.path.join(THIS_DIR, ".."))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
-
-from src.detector.yolov8_detector import YOLOv8Detector
+# 导入我们刚写的 ByteTracker
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from src.tracker.byte_tracker import ByteTracker
 
+# ---------- 简易 ReID 提特征器（ResNet50 GAP + L2Norm） ----------
+class SimpleReID(nn.Module):
+    def __init__(self, out_dim=2048):
+        super().__init__()
+        base = torchvision.models.resnet50(weights=torchvision.models.ResNet50_Weights.IMAGENET1K_V2)
+        layers = list(base.children())[:-1]  # 去掉fc，保留到pool
+        self.backbone = nn.Sequential(*layers)   # 输出 [B,2048,1,1]
+        self.out_dim = 2048
+        self.norm = nn.functional.normalize
 
-def setup_logger(out_dir: str, level: str = "INFO") -> logging.Logger:
-    os.makedirs(out_dir, exist_ok=True)
-    logger = logging.getLogger("tracker")
-    logger.setLevel(getattr(logging, level.upper(), logging.INFO))
-    logger.handlers.clear()
-
-    fmt = logging.Formatter("[%(asctime)s] %(levelname)s: %(message)s", "%H:%M:%S")
-
-    ch = logging.StreamHandler(sys.stdout)
-    ch.setFormatter(fmt)
-    ch.setLevel(getattr(logging, level.upper(), logging.INFO))
-    logger.addHandler(ch)
-
-    fh = logging.FileHandler(os.path.join(out_dir, "run.log"), mode="w", encoding="utf-8")
-    fh.setFormatter(fmt)
-    fh.setLevel(getattr(logging, level.upper(), logging.INFO))
-    logger.addHandler(fh)
-
-    return logger
-
-def mot9_line(frame_id: int, track_id: int, bbox_xyxy: np.ndarray) -> str:
-    """MOT15/MOT1.1 9列：frame,id,x,y,w,h,conf,xw,yw（后两列占位-1）"""
-    x1, y1, x2, y2 = bbox_xyxy.astype(float)
-    w = x2 - x1
-    h = y2 - y1
-    return f"{frame_id},{track_id},{x1:.2f},{y1:.2f},{w:.2f},{h:.2f},1,-1,-1\n"
+    def forward(self, x):
+        with torch.no_grad():
+            y = self.backbone(x)           # [B, 2048, 1, 1]
+            y = y.view(y.size(0), -1)      # [B, 2048]
+            y = self.norm(y, dim=1)
+        return y
 
 
-def list_frames(seq_dir: str) -> List[str]:
-    img_dir = os.path.join(seq_dir, "img1")
-    frames = sorted([f for f in os.listdir(img_dir)
-                     if f.lower().endswith((".jpg", ".jpeg", ".png"))])
-    return [os.path.join(img_dir, f) for f in frames]
+def load_reid_model(weights_path: str, device: torch.device):
+    model = SimpleReID()
+    model.to(device).eval()
+    if weights_path and os.path.isfile(weights_path):
+        try:
+            ckpt = torch.load(weights_path, map_location=device)
+            if isinstance(ckpt, dict) and "state_dict" in ckpt:
+                state = ckpt["state_dict"]
+            else:
+                state = ckpt
+            # 非严格加载：维度对不上也尽量跳过
+            msg = model.load_state_dict(state, strict=False)
+            print(f"[ReID] state_dict loaded (strict=False): {msg}")
+        except Exception as e:
+            print(f"[ReID] load failed, fallback ImageNet: {e}")
+    return model
 
 
-def main(args):
-    logger = setup_logger(args.out_dir, args.log_level)
-    out_txt = os.path.join(args.out_dir, "track.txt")
+# ---------- 工具 ----------
+def xyxy_to_xywh(xyxy: np.ndarray) -> np.ndarray:
+    out = xyxy.copy()
+    out[:, 2] = out[:, 2] - out[:, 0]
+    out[:, 3] = out[:, 3] - out[:, 1]
+    return out
 
-    # 1) 初始化 YOLO（本地权重）
-    detector = YOLOv8Detector(model_path=args.yolo_weights)
-    logger.info(f"YOLO weights = {args.yolo_weights}")
 
-    # 2) 根据配置选择模型
-    tracker = None
-
-    if args.use_motion_mamba and args.use_app_mamba:
-        tracker = ByteTracker(
-            high_conf_thresh=args.high_conf,
-            low_conf_thresh=args.low_conf,
-            iou_high_thresh=args.iou_high,
-            iou_low_thresh=args.iou_low,
-            max_age=args.max_age,
-            appearance_weight=args.appearance_weight,
-            min_hits=args.min_hits,
-            mamba_weights=args.mamba_weights,
-            app_mamba_weights=args.app_mamba_weights,
-            app_window=args.app_window,
-            app_mamba_cpu=args.app_mamba_cpu,
-            app_cos_gate=args.app_cos_gate,
-        )
-        logger.info("Using MotionMamba + AppMamba")
-    
-    elif args.use_motion_mamba:
-        tracker = ByteTracker(
-            high_conf_thresh=args.high_conf,
-            low_conf_thresh=args.low_conf,
-            iou_high_thresh=args.iou_high,
-            iou_low_thresh=args.iou_low,
-            max_age=args.max_age,
-            appearance_weight=args.appearance_weight,
-            min_hits=args.min_hits,
-            mamba_weights=args.mamba_weights,
-        )
-        logger.info("Using MotionMamba only")
-    
-    elif args.use_app_mamba:
-        tracker = ByteTracker(
-            high_conf_thresh=args.high_conf,
-            low_conf_thresh=args.low_conf,
-            iou_high_thresh=args.iou_high,
-            iou_low_thresh=args.iou_low,
-            max_age=args.max_age,
-            appearance_weight=args.appearance_weight,
-            min_hits=args.min_hits,
-            app_mamba_weights=args.app_mamba_weights,
-            app_window=args.app_window,
-            app_mamba_cpu=args.app_mamba_cpu,
-            app_cos_gate=args.app_cos_gate,
-        )
-        logger.info("Using AppMamba only")
-    
+def list_sequences(seq_dir: Path):
+    """兼容两种结构：
+    1) seq_dir 直接是一个序列目录，包含 img1/*.jpg
+    2) seq_dir 下有多个子目录，每个子目录是一个序列
+    """
+    seq_dir = Path(seq_dir)
+    candidates = []
+    if (seq_dir / "img1").exists():
+        candidates.append(seq_dir)
     else:
-        tracker = ByteTracker(
-            high_conf_thresh=args.high_conf,
-            low_conf_thresh=args.low_conf,
-            iou_high_thresh=args.iou_high,
-            iou_low_thresh=args.iou_low,
-            max_age=args.max_age,
-            appearance_weight=args.appearance_weight,
-            min_hits=args.min_hits,
-        )
-        logger.info("Using standard ByteTrack")
+        for p in sorted(seq_dir.iterdir()):
+            if (p / "img1").exists():
+                candidates.append(p)
+    return candidates
 
-    frame_paths = list_frames(args.seq_dir)
-    results = []
-    frame_id = 0
 
-    dbg_path = os.path.join(args.out_dir, "debug.jsonl") if args.debug_jsonl else None
-    dbg_f = open(dbg_path, "w", encoding="utf-8") if args.debug_jsonl else None
+def read_image_paths(seq_path: Path):
+    imgs = sorted(glob.glob(str(seq_path / "img1" / "*.jpg")))
+    if not imgs:
+        imgs = sorted(glob.glob(str(seq_path / "img1" / "*.png")))
+    return [Path(p) for p in imgs]
 
-    logger.info(f"seq_dir = {args.seq_dir}, frames = {len(frame_paths)}")
-    logger.info(f"Writing logs to {os.path.join(args.out_dir, 'run.log')}"
-                + (f", debug JSONL to {dbg_path}" if dbg_path else ""))
 
-    for img_path in tqdm(frame_paths, desc=f"Eval {os.path.basename(args.seq_dir)}"):
-        frame_id += 1
-        frame = cv2.imread(img_path)
-        if frame is None:
-            logging.warning(f"[WARN] read fail: {img_path}")
-            continue
+# ---------- 主流程 ----------
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seq_dir", type=str, required=True)
+    parser.add_argument("--out_dir", type=str, required=True)
 
-        bboxes_xyxy, scores, class_ids = detector.detect_imgfile(
-            img_path,
-            conf_threshold=args.det_conf,   # ← 用 args.det_conf
-            classes_to_detect=None,
-        )
+    parser.add_argument("--yolo_weights", type=str, required=True)
+    parser.add_argument("--person_only", action="store_true", default=False)
 
-        tracks = tracker.update(
-            bboxes_xyxy,
-            scores,
-            class_ids,
-            frame_shape=frame.shape,
-            frame=frame,
-        )
+    parser.add_argument("--det_conf", type=float, default=0.25)
+    parser.add_argument("--high_conf", type=float, default=0.5)
+    parser.add_argument("--low_conf", type=float, default=0.1)
+    parser.add_argument("--iou_high", type=float, default=0.3)
+    parser.add_argument("--iou_low", type=float, default=0.2)
+    parser.add_argument("--max_age", type=int, default=30)
+    parser.add_argument("--min_hits", type=int, default=3)
 
-        # 统计与日志
-        if frame_id % args.log_every == 0 or frame_id <= 3:
-            s = tracker.last_stats or {}
-            logging.getLogger("tracker").info(
-                f"[f{frame_id}] dets(high/low)={s.get('n_det_high',0)}/{s.get('n_det_low',0)} "
-                f"matched(high/low)={s.get('matched_high',0)}/{s.get('matched_low',0)} "
-                f"new={s.get('new_tracks',0)} conf_out={s.get('confirmed_out',len(tracks))} "
-                f"active={s.get('n_active',0)}"
+    parser.add_argument("--mode", type=str, default="fusion", choices=["baseline", "motion", "fusion"])
+    parser.add_argument("--mamba_weights", type=str, default="")
+    parser.add_argument("--reid_weights", type=str, default="")
+    parser.add_argument("--appearance_weight", type=float, default=0.16)
+    parser.add_argument("--app_mamba_weights", type=str, default="")
+    parser.add_argument("--app_window", type=int, default=12)
+    parser.add_argument("--app_cos_gate", type=float, default=0.62)
+
+    parser.add_argument("--det_conf_gate", type=float, default=0.60)
+    parser.add_argument("--app_fresh_tau", type=float, default=5.0)
+    parser.add_argument("--alpha_gamma", type=float, default=1.5)
+    parser.add_argument("--alpha_cap", type=float, default=0.30)
+
+    parser.add_argument("--occ_boost", type=float, default=0.75)
+    parser.add_argument("--edge_boost", type=float, default=0.50)
+    parser.add_argument("--edge_margin", type=float, default=0.05)
+
+    parser.add_argument("--update_iou_min", type=float, default=0.30)
+    parser.add_argument("--embed_update_cos_min", type=float, default=0.50)
+    parser.add_argument("--ema_momentum", type=float, default=0.90)
+
+    parser.add_argument("--log_every", type=int, default=100)
+    parser.add_argument("--debug_jsonl", action="store_true", default=False)
+    parser.add_argument("--flush_every", type=int, default=0)
+
+    args = parser.parse_args()
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    # 检测器
+    model = YOLO(args.yolo_weights)
+    print(f"[INFO] YOLO weights = {args.yolo_weights}")
+
+    # ReID/Appearance 提特征器（用于 fusion/或即便 baseline 也可做分析）
+    reid_model = load_reid_model(args.reid_weights, device) if args.reid_weights is not None else None
+    if args.reid_weights:
+        print(f"[INFO] ReID weights try load: {args.reid_weights}")
+    if args.app_mamba_weights:
+        print(f"[INFO] AppMamba hint: {args.app_mamba_weights} (features still extracted by SimpleReID here)")
+
+    # 预处理
+    reid_size = (256, 128)  # H,W
+    reid_tf = T.Compose([
+        T.Resize(reid_size, interpolation=T.InterpolationMode.BILINEAR),
+        T.ToTensor(),
+        T.Normalize(mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225]),
+    ])
+
+    # 输出
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    track_txt = out_dir / "track.txt"
+    debug_jsonl = out_dir / "debug.jsonl"
+    if track_txt.exists():
+        track_txt.unlink()
+    if debug_jsonl.exists():
+        debug_jsonl.unlink()
+
+    # 初始化 Tracker
+    # === build tracker kwargs (统一构造，再按签名过滤，防止旧版不认新参数) ===
+    bt_kwargs = dict(
+        mode=args.mode,
+        high_conf_thresh=args.high_conf,
+        low_conf_thresh=args.low_conf,
+        iou_high_thresh=args.iou_high,
+        iou_low_thresh=args.iou_low,
+        max_age=args.max_age,
+        min_hits=args.min_hits,
+
+        # 外观/运动相关（有些老版不支持，后面会被过滤掉）
+        reid_weights=getattr(args, "reid_weights", "") or "",
+        app_mamba_weights=getattr(args, "app_mamba_weights", "") or "",
+        app_window=getattr(args, "app_window", 16),
+        app_cos_gate=getattr(args, "app_cos_gate", 0.6),
+        mamba_weights=getattr(args, "mamba_weights", "") or "",
+
+        det_conf_gate=getattr(args, "det_conf_gate", 0.60),
+        app_fresh_tau=getattr(args, "app_fresh_tau", 5.0),
+        alpha_gamma=getattr(args, "alpha_gamma", 1.5),
+        alpha_cap=getattr(args, "alpha_cap", 0.30),
+        appearance_weight=getattr(args, "appearance_weight", 0.0),
+
+        # 这些在你某些版本的 ByteTracker 里可能没有 -> 交给签名过滤
+        occ_boost=getattr(args, "occ_boost", 0.75),
+        edge_boost=getattr(args, "edge_boost", 0.50),
+        edge_margin=getattr(args, "edge_margin", 0.05),
+
+        update_iou_min=getattr(args, "update_iou_min", 0.30),
+        embed_update_cos_min=getattr(args, "embed_update_cos_min", 0.50),
+        ema_momentum=getattr(args, "ema_momentum", 0.90),
+    )
+
+    # 仅保留 ByteTracker.__init__ 里存在的参数键
+    sig = inspect.signature(ByteTracker.__init__)
+    bt_kwargs = {k: v for k, v in bt_kwargs.items() if k in sig.parameters}
+
+    tracker = ByteTracker(**bt_kwargs)
+
+
+    # 遍历序列
+    seqs = list_sequences(Path(args.seq_dir))
+    total_frames = 0
+    for sp in seqs:
+        total_frames += len(read_image_paths(sp))
+    print(f"[INFO] seq_dir = {args.seq_dir}, frames = {total_frames}")
+    print(f"[INFO] Writing logs to {str(out_dir / 'run.log')}, debug JSONL to {str(debug_jsonl)}")
+
+    # 写 track.txt
+    f_txt = open(track_txt, "w")
+    f_dbg = open(debug_jsonl, "w") if args.debug_jsonl else None
+
+    frame_count_global = 0
+    for seq_path in seqs:
+        imgs = read_image_paths(seq_path)
+        for i, img_path in enumerate(imgs, start=1):
+            frame_count_global += 1
+            im = torchvision.io.read_image(str(img_path)).permute(1,2,0).numpy()  # HWC uint8
+
+            # YOLO 推理
+            res = model.predict(source=str(img_path), conf=args.det_conf, verbose=False, device=device)
+            # 只取第一张图像结果
+            r = res[0]
+            if r.boxes is None or len(r.boxes) == 0:
+                det_xyxy = np.zeros((0,4), dtype=np.float32)
+                det_scores = np.zeros((0,), dtype=np.float32)
+                det_cls = np.zeros((0,), dtype=np.int32)
+            else:
+                b = r.boxes
+                det_xyxy = b.xyxy.cpu().numpy().astype(np.float32)
+                det_scores = b.conf.cpu().numpy().astype(np.float32)
+                det_cls = b.cls.cpu().numpy().astype(np.int32)
+                if args.person_only:
+                    mask = (det_cls == 0)
+                    det_xyxy = det_xyxy[mask]
+                    det_scores = det_scores[mask]
+                    det_cls = det_cls[mask]
+
+            # 提取 Appearance 特征（仅在需要时，且有检测）
+            det_features = None
+            use_app = (args.mode == "fusion") and (len(det_xyxy) > 0)
+            if use_app and reid_model is not None:
+                # 对每个检测做裁剪 → ReID 模型
+                crops = []
+                H, W = im.shape[0], im.shape[1]
+                for (x1,y1,x2,y2) in det_xyxy:
+                    x1i = int(max(0, math.floor(x1))); y1i = int(max(0, math.floor(y1)))
+                    x2i = int(min(W-1, math.ceil(x2)));  y2i = int(min(H-1, math.ceil(y2)))
+                    if x2i <= x1i or y2i <= y1i:
+                        # 空框保护
+                        patch = np.zeros((reid_size[0], reid_size[1], 3), dtype=np.uint8)
+                    else:
+                        patch = im[y1i:y2i, x1i:x2i, :]
+                    pil = torchvision.transforms.functional.to_pil_image(patch)
+                    crops.append(reid_tf(pil))
+                if len(crops) > 0:
+                    batch = torch.stack(crops, 0).to(device)
+                    with torch.no_grad():
+                        feats = reid_model(batch)  # [N, D]
+                    det_features = feats.detach().cpu().numpy().astype(np.float32)
+
+            # 更新 Tracker
+            out_tracks = tracker.update(
+                det_bboxes_xyxy=det_xyxy,
+                det_scores=det_scores,
+                det_cls=det_cls,
+                det_features=det_features,
+                frame_shape=im.shape,
+                frame=None,
+                gmc_matrix=None,
             )
-        if dbg_f:
-            dbg = tracker.last_stats or {}
-            dbg["frame"] = frame_id
-            dbg["n_dets"] = int(0 if scores is None else len(scores))
-            dbg_f.write(json.dumps(dbg, ensure_ascii=False) + "\n")
 
-        for t in tracks:
-            results.append(mot9_line(frame_id, t.track_id, np.asarray(t.bbox, dtype=np.float32)))
+            # 写 MOT track 行（当前序列 frame 索引用 i）
+            if len(out_tracks) > 0:
+                xyxy = np.stack([t.bbox for t in out_tracks], 0)
+                ids = [t.track_id for t in out_tracks]
+                xywh = xyxy_to_xywh(xyxy)
+                for k in range(len(ids)):
+                    # MOT15-2D: frame,id,x,y,w,h,score,-1,-1,-1
+                    f_txt.write(f"{i},{ids[k]},{xywh[k,0]:.2f},{xywh[k,1]:.2f},{xywh[k,2]:.2f},{xywh[k,3]:.2f},1,-1,-1,-1\n")
 
-        # 可选：分段写盘，便于“运行中就能看到文件在变大”
-        if args.flush_every > 0 and (frame_id % args.flush_every == 0):
-            with open(out_txt, "w") as f:
-                f.writelines(results)
-            logging.getLogger("tracker").info(f"[flush] wrote {len(results)} lines so far -> {out_txt}")
+            # 日志
+            if args.log_every > 0 and (frame_count_global % args.log_every == 0 or i == 1):
+                st = tracker.last_stats
+                # 还原你看到的风格
+                print(f"[app] use_app={st.get('use_app',0):.2f}, hard_reject={st.get('hard_reject',0):.2f}, fresh={st.get('fresh',0):.2f}, alpha={st.get('alpha',0):.2f} pairs={st.get('app_pairs',0)} pruned={st.get('app_pruned',0)} prate={st.get('app_pruned_rate',0):.2f}")
+                print(f"[f{i}] dets(high/low)={st.get('n_det_high',0)}/{st.get('n_det_low',0)} matched(high/low)={st.get('matched_high',0)}/{st.get('matched_low',0)} new={st.get('new_tracks',0)} conf_out={st.get('confirmed_out',0)} active={st.get('n_active',0)} total_lines={frame_count_global}")
 
-    if dbg_f:
-        dbg_f.close()
+            if f_dbg is not None:
+                rec = {"frame": i, "seq": str(seq_path.name), **tracker.last_stats}
+                f_dbg.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                if args.flush_every > 0 and (frame_count_global % args.flush_every == 0):
+                    f_dbg.flush()
+                    f_txt.flush()
 
-    with open(out_txt, "w") as f:
-        f.writelines(results)
+    f_txt.close()
+    if f_dbg is not None:
+        f_dbg.close()
 
-    logging.getLogger("tracker").info(f"[DONE] wrote {len(results)} lines -> {out_txt}")
-    print("Next: python tools/compute_mot_metrics.py --gt data/splits/fisheye_test/gt/gt.txt "
-          f"--res {out_txt} --iou 0.5 --fmt mot1.1")
+    print(f"[DONE] wrote {sum(1 for _ in open(track_txt, 'r'))} lines -> {str(track_txt)}")
+    print(f"Next: python tools/compute_mot_metrics.py --gt {args.seq_dir}/gt/gt.txt --res {str(track_txt)} --iou 0.5 --fmt mot1.1")
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--seq_dir", required=True, type=str, help="MOT 序列目录（包含 img1/ 和 gt/）")
-    ap.add_argument("--out_dir", required=True, type=str, help="输出目录")
-    # 检测 & 阈值
-    ap.add_argument("--yolo_weights", required=True, type=str, help="YOLOv8 权重（本地 .pt）")
-    ap.add_argument("--det_conf", type=float, default=0.35)
-    ap.add_argument("--high_conf", type=float, default=0.35)
-    ap.add_argument("--low_conf", type=float, default=0.05)
-    ap.add_argument("--iou_high", type=float, default=0.30)
-    ap.add_argument("--iou_low", type=float, default=0.20)
-    ap.add_argument("--max_age", type=int, default=90)
-    ap.add_argument("--appearance_weight", type=float, default=0.40)
-    ap.add_argument("--min_hits", type=int, default=3)
-    # 运动 Mamba（不在此处强制加载，仅透传）
-    ap.add_argument("--mamba_weights", type=str, default="", help="可选：运动 Mamba 权重路径")
-    # 外观 Mamba（可选）
-    ap.add_argument("--app_mamba_weights", type=str, default="", help="可选：App-Mamba 权重路径")
-    ap.add_argument("--app_window", type=int, default=16)
-    ap.add_argument("--app_cos_gate", type=float, default=0.45)
-    ap.add_argument("--app_mamba_cpu", action="store_true", help="仅 App-Mamba 用 CPU（规避某些 triton stride 报错）")
-    # 日志参数
-    ap.add_argument("--log_level", type=str, default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
-    ap.add_argument("--log_every", type=int, default=100, help="每多少帧打印一条汇总日志")
-    ap.add_argument("--debug_jsonl", action="store_true", help="把每帧统计写到 debug.jsonl")
-    ap.add_argument("--flush_every", type=int, default=0, help="分段写盘间隔；0 表示只在最后写盘")
-
-    # 是否使用 MotionMamba 和 AppMamba
-    ap.add_argument("--use_motion_mamba", action="store_true", help="使用 MotionMamba")
-    ap.add_argument("--use_app_mamba", action="store_true", help="使用 AppMamba")
-
-    args = ap.parse_args()
-    main(args)
+    main()

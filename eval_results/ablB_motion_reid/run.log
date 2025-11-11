@@ -1,0 +1,113 @@
+[14:17:26] INFO: YOLO weights = runs_fisheye/yolov8m_fisheye_8gpu_amp/weights/best.pt
+[14:17:26] INFO: [ReID] loaded: models/reid_backbone_market_r50_b128.eval.pth
+[14:17:26] INFO: seq_dir = data/splits/fisheye_test, frames = 5132
+[14:17:26] INFO: Writing logs to eval_results/ablB_motion_reid/run.log
+[14:17:27] INFO: [app] use_app=0.00, hard_reject=0.00, fresh=0.00, alpha=0.12 pairs=0 pruned=0 prate=0.00
+[14:17:27] INFO: [f1] dets(high/low)=2/0 matched(high/low)=0/0 new=2 conf_out=0 active=0 total_lines=0
+[14:17:27] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.00 pairs=4 pruned=0 prate=0.00
+[14:17:27] INFO: [f2] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=0 active=2 total_lines=0
+[14:17:27] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.00 pairs=4 pruned=0 prate=0.00
+[14:17:27] INFO: [f3] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=0
+[14:17:33] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=4 pruned=0 prate=0.00
+[14:17:33] INFO: [f100] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=157
+[14:17:40] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:17:40] INFO: [f200] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=380
+[14:17:47] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:17:47] INFO: [f300] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=619
+[14:17:54] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=12 pruned=0 prate=0.00
+[14:17:54] INFO: [f400] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=3 total_lines=867
+[14:18:01] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:18:01] INFO: [f500] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=1106
+[14:18:09] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:18:09] INFO: [f600] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=1361
+[14:18:15] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.11 pairs=4 pruned=0 prate=0.00
+[14:18:15] INFO: [f700] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=1592
+[14:18:21] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:18:21] INFO: [f800] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=1837
+[14:18:28] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=4 pruned=0 prate=0.00
+[14:18:28] INFO: [f900] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=1 active=2 total_lines=2045
+[14:18:34] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=9 pruned=0 prate=0.00
+[14:18:34] INFO: [f1000] dets(high/low)=3/0 matched(high/low)=3/0 new=0 conf_out=2 active=3 total_lines=2284
+[14:18:41] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.00 pairs=4 pruned=0 prate=0.00
+[14:18:41] INFO: [f1100] dets(high/low)=2/0 matched(high/low)=2/0 new=0 conf_out=2 active=2 total_lines=2468
+[14:18:48] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:18:48] INFO: [f1200] dets(high/low)=4/0 matched(high/low)=3/0 new=1 conf_out=3 active=4 total_lines=2689
+[14:18:55] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.03 pairs=16 pruned=0 prate=0.00
+[14:18:55] INFO: [f1300] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=3 active=4 total_lines=2925
+[14:19:02] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.05 pairs=42 pruned=0 prate=0.00
+[14:19:02] INFO: [f1400] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=5 active=7 total_lines=3286
+[14:19:10] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:19:10] INFO: [f1500] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=3613
+[14:19:18] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:19:18] INFO: [f1600] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=3987
+[14:19:25] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.05 pairs=25 pruned=0 prate=0.00
+[14:19:25] INFO: [f1700] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=3 active=5 total_lines=4367
+[14:19:33] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:19:33] INFO: [f1800] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=4760
+[14:19:40] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:19:40] INFO: [f1900] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=5084
+[14:19:47] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:19:47] INFO: [f2000] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=5404
+[14:19:55] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:19:55] INFO: [f2100] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=5724
+[14:20:02] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:20:02] INFO: [f2200] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=6044
+[14:20:09] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:20:09] INFO: [f2300] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=6363
+[14:20:16] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:20:16] INFO: [f2400] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=6679
+[14:20:24] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:20:24] INFO: [f2500] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=7008
+[14:20:31] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=16 pruned=0 prate=0.00
+[14:20:31] INFO: [f2600] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=7343
+[14:20:38] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.04 pairs=36 pruned=0 prate=0.00
+[14:20:38] INFO: [f2700] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=5 active=6 total_lines=7677
+[14:20:47] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:20:47] INFO: [f2800] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=8114
+[14:20:54] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=30 pruned=0 prate=0.00
+[14:20:54] INFO: [f2900] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=4 active=5 total_lines=8532
+[14:21:02] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:21:02] INFO: [f3000] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=8991
+[14:21:10] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=36 pruned=0 prate=0.00
+[14:21:10] INFO: [f3100] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6 total_lines=9422
+[14:21:17] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.06 pairs=36 pruned=0 prate=0.00
+[14:21:17] INFO: [f3200] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=5 active=6 total_lines=9866
+[14:21:25] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:21:25] INFO: [f3300] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=10290
+[14:21:32] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:21:32] INFO: [f3400] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=10733
+[14:21:40] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:21:40] INFO: [f3500] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=11158
+[14:21:47] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:21:47] INFO: [f3600] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=11571
+[14:21:55] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:21:55] INFO: [f3700] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=4 active=5 total_lines=11990
+[14:22:02] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=25 pruned=0 prate=0.00
+[14:22:02] INFO: [f3800] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=4 active=5 total_lines=12418
+[14:22:10] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=36 pruned=0 prate=0.00
+[14:22:10] INFO: [f3900] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6 total_lines=12860
+[14:22:17] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.09 pairs=25 pruned=0 prate=0.00
+[14:22:17] INFO: [f4000] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=13321
+[14:22:24] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.09 pairs=25 pruned=0 prate=0.00
+[14:22:24] INFO: [f4100] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=13782
+[14:22:31] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.09 pairs=25 pruned=0 prate=0.00
+[14:22:31] INFO: [f4200] dets(high/low)=5/0 matched(high/low)=5/0 new=0 conf_out=5 active=5 total_lines=14245
+[14:22:38] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=36 pruned=0 prate=0.00
+[14:22:38] INFO: [f4300] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=5 active=6 total_lines=14727
+[14:22:46] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.09 pairs=30 pruned=0 prate=0.00
+[14:22:46] INFO: [f4400] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=4 active=5 total_lines=15232
+[14:22:53] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=42 pruned=0 prate=0.00
+[14:22:53] INFO: [f4500] dets(high/low)=7/0 matched(high/low)=5/0 new=2 conf_out=4 active=6 total_lines=15715
+[14:23:01] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.12 pairs=20 pruned=0 prate=0.00
+[14:23:01] INFO: [f4600] dets(high/low)=5/0 matched(high/low)=4/0 new=1 conf_out=4 active=4 total_lines=16241
+[14:23:08] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=36 pruned=0 prate=0.00
+[14:23:08] INFO: [f4700] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=5 active=6 total_lines=16740
+[14:23:16] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=36 pruned=0 prate=0.00
+[14:23:16] INFO: [f4800] dets(high/low)=6/0 matched(high/low)=5/0 new=1 conf_out=5 active=6 total_lines=17259
+[14:23:23] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.08 pairs=36 pruned=0 prate=0.00
+[14:23:23] INFO: [f4900] dets(high/low)=6/0 matched(high/low)=6/0 new=0 conf_out=6 active=6 total_lines=17734
+[14:23:31] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.12 pairs=16 pruned=0 prate=0.00
+[14:23:31] INFO: [f5000] dets(high/low)=4/0 matched(high/low)=4/0 new=0 conf_out=4 active=4 total_lines=18247
+[14:23:38] INFO: [app] use_app=1.00, hard_reject=0.00, fresh=0.82, alpha=0.07 pairs=49 pruned=0 prate=0.00
+[14:23:38] INFO: [f5100] dets(high/low)=7/0 matched(high/low)=6/0 new=1 conf_out=6 active=7 total_lines=18719
+[14:23:40] INFO: [DONE] wrote 18906 lines -> eval_results/ablB_motion_reid/track.txt

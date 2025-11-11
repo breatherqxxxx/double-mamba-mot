@@ -1,158 +1,37 @@
 # tools/train_app_mamba.py
-import os, glob, math, argparse, random
-import numpy as np
-from typing import List, Tuple
+# -*- coding: utf-8 -*-
+import os, glob, argparse, random
 from dataclasses import dataclass
+from typing import List, Tuple
 
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 from torch.cuda.amp import autocast, GradScaler
 from tqdm import tqdm
 
-# ---------- 可选：Mamba；不可用则回退 GRU ----------
+# -----------------------------
+# Reproducibility
+# -----------------------------
+def set_seed(sd: int = 2025):
+    random.seed(sd); np.random.seed(sd)
+    torch.manual_seed(sd); torch.cuda.manual_seed_all(sd)
+
+# -----------------------------
+# Try Mamba v1, fallback to GRU
+# -----------------------------
 USE_MAMBA = True
 try:
-    from mamba_ssm import Mamba
+    from mamba_ssm import Mamba  # v1
 except Exception:
     USE_MAMBA = False
+    print("[WARN] mamba_ssm not found. Falling back to GRU.")
 
-# -------------------- 数据集 --------------------
-def _pick_feats_and_mask(z: np.lib.npyio.NpzFile):
-    """
-    自适应读取 .npz 的特征与有效掩码：
-      支持键名: feats/embeds/features/feat
-      mask 也支持: valid/valid_mask/mask
-      若无 mask → 全 1
-    返回 float32:
-      feats: [T, D]
-      mask:  [T] (0/1)
-    """
-    # 1) 特征
-    cand_feat = ["feats", "embeds", "features", "feat", "x"]
-    feats = None
-    for k in cand_feat:
-        if k in z:
-            feats = z[k]
-            break
-    if feats is None:
-        raise KeyError(f"No feature key found (tried {cand_feat}); keys={list(z.keys())}")
-    feats = np.asarray(feats)
-    if feats.ndim != 2:
-        raise ValueError(f"feats must be 2-D [T,D], got {feats.shape}")
-    feats = feats.astype(np.float32, copy=False)
-
-    # 2) 掩码
-    cand_mask = ["valid", "valid_mask", "mask"]
-    mask = None
-    for k in cand_mask:
-        if k in z:
-            mask = z[k]
-            break
-    if mask is None:
-        mask = np.ones((feats.shape[0],), dtype=np.uint8)
-    else:
-        mask = np.asarray(mask).astype(np.uint8, copy=False)
-        if mask.ndim != 1:
-            mask = mask.reshape(-1).astype(np.uint8, copy=False)
-        if mask.shape[0] != feats.shape[0]:
-            # 长度不匹配时，简单截断/填充
-            L = min(mask.shape[0], feats.shape[0])
-            tmp = np.zeros((feats.shape[0],), dtype=np.uint8)
-            tmp[:L] = mask[:L]
-            mask = tmp
-    return feats, mask
-
-
-class AppEmbedWindowDataset(Dataset):
-    """
-    从若干 npz（每个轨迹一包特征）滑窗出训练样本：
-      - feats: [T, D]
-      - 按 window/stride 取片段
-      - jitter>0 时做时间抖动
-      - 训练时使用 InfoNCE：同一窗口的两次随机增强视作正样本
-    """
-    def __init__(self, root: str, window: int = 12, stride: int = 2, jitter: int = 0, min_len: int = 4):
-        super().__init__()
-        self.window = int(window)
-        self.stride = int(stride)
-        self.jitter = int(jitter)
-        self.min_len = int(min_len)
-
-        # 递归扫描，支持子目录
-        files = sorted(glob.glob(os.path.join(root, "**", "*.npz"), recursive=True))
-        if len(files) == 0:
-            raise FileNotFoundError(f"No .npz found under: {root}")
-        print(f"[Dataset] Scanned {len(files)} files.")
-
-        self.samples: List[Tuple[str, int]] = []  # (path, start_index)
-
-        usable_windows = 0
-        for p in files:
-            try:
-                with np.load(p) as z:
-                    feats, mask = _pick_feats_and_mask(z)
-            except Exception as e:
-                print(f"[WARN] skip {p}: {e.__class__.__name__}: {e}")
-                continue
-
-            T = feats.shape[0]
-            if T < self.window:
-                continue
-            # 统计有效窗口
-            for s in range(0, T - self.window + 1, self.stride):
-                seg_mask = mask[s:s + self.window]
-                if seg_mask.sum() >= self.min_len:
-                    self.samples.append((p, s))
-                    usable_windows += 1
-
-        if usable_windows == 0:
-            raise RuntimeError(f"No trainable windows generated from: {root}")
-
-        print(f"[Dataset] Found {len(files)} npz under: {root}")
-        print(f"[Dataset] {usable_windows} windows, window={self.window}, stride={self.stride}, jitter={self.jitter}, min_len={self.min_len}")
-
-        # 预存一个小的高斯噪声强度
-        self.noise_std = 0.02
-
-    def __len__(self):
-        return len(self.samples)
-
-    def _time_jitter(self, idxs: np.ndarray, T: int):
-        if self.jitter <= 0:
-            return idxs
-        # 允许每个位置±jitter 的小扰动，并 clamp 到 [0, T-1]
-        noise = np.random.randint(-self.jitter, self.jitter + 1, size=idxs.shape[0])
-        jj = idxs + noise
-        jj = np.clip(jj, 0, T - 1)
-        return jj
-
-    def _augment(self, seg: np.ndarray):
-        # 简单两路增强：时间抖动索引 + 加性高斯噪声
-        # seg: [W, D]
-        W, D = seg.shape
-        # 视图1
-        idxs = np.arange(W)
-        jj1 = self._time_jitter(idxs, W)
-        v1 = seg[jj1].copy()
-        v1 = v1 + np.random.randn(*v1.shape).astype(np.float32) * self.noise_std
-
-        # 视图2
-        jj2 = self._time_jitter(idxs, W)
-        v2 = seg[jj2].copy()
-        v2 = v2 + np.random.randn(*v2.shape).astype(np.float32) * self.noise_std
-        return v1, v2
-
-    def __getitem__(self, i):
-        p, s = self.samples[i]
-        with np.load(p) as z:
-            feats, mask = _pick_feats_and_mask(z)  # feats:[T,D]
-        seg = feats[s:s + self.window]            # [W,D]
-        v1, v2 = self._augment(seg)               # 两个视图
-        return torch.from_numpy(v1), torch.from_numpy(v2)
-
-
-# -------------------- 序列编码器 --------------------
+# -----------------------------
+# SeqEncoder (Mamba v1 or GRU)
+# 输出维度 proj_dim=128（与跟踪器侧一致）
+# -----------------------------
 class SeqEncoder(nn.Module):
     def __init__(self, in_dim: int, hidden: int = 256, proj_dim: int = 128, num_layers: int = 2):
         super().__init__()
@@ -165,211 +44,309 @@ class SeqEncoder(nn.Module):
             self.in_proj = nn.Linear(in_dim, hidden)
             self.blocks = nn.ModuleList([Mamba(d_model=hidden) for _ in range(num_layers)])
             self.norm = nn.LayerNorm(hidden)
-            self.pool = nn.AdaptiveAvgPool1d(1)  # 时间池化
+            self.pool = nn.AdaptiveAvgPool1d(1)  # 时间维池化
             self.proj = nn.Linear(hidden, proj_dim)
-            print("[SeqEncoder] Using Mamba blocks.")
+            print("[SeqEncoder] Using Mamba v1.")
         else:
-            self.gru = nn.GRU(input_size=in_dim, hidden_size=hidden, num_layers=num_layers, batch_first=True, bidirectional=False)
+            self.gru = nn.GRU(input_size=in_dim, hidden_size=hidden, num_layers=num_layers,
+                              batch_first=True, bidirectional=False)
             self.proj = nn.Linear(hidden, proj_dim)
             print("[SeqEncoder] Using GRU fallback.")
 
-    def forward(self, x: torch.Tensor):
-        """
-        x: [B, W, D]
-        return: [B, proj_dim] (归一化向量)
-        """
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: [B, T, in_dim]
         if USE_MAMBA:
-            # [B,W,D] -> [B,W,H]
-            h = self.in_proj(x)
-            # mamba 块逐层处理（按 [B,W,H]）
+            h = self.in_proj(x)  # [B,T,H]
             for blk in self.blocks:
-                h = blk(h)
-            # 归一化 + 池化到 [B,H]
-            h = self.norm(h)
-            # 交换到 [B,H,W] 以便 1D pool
-            h = h.transpose(1, 2)              # [B,H,W]
-            h = self.pool(h).squeeze(-1)       # [B,H]
-            z = self.proj(h)                   # [B,proj]
+                h = blk(h)       # [B,T,H]
+            h = self.norm(h)     # [B,T,H]
+            h = h.transpose(1, 2)         # [B,H,T]
+            h = self.pool(h).squeeze(-1)  # [B,H]
+            z = self.proj(h)              # [B,proj_dim]
         else:
-            out, _ = self.gru(x)               # [B,W,H]
-            h = out[:, -1, :]                  # 取最后步
-            z = self.proj(h)                   # [B,proj]
-
+            out, _ = self.gru(x)          # [B,T,H]
+            h = out[:, -1, :]             # 末帧
+            z = self.proj(h)              # [B,proj_dim]
         z = nn.functional.normalize(z, dim=1)
         return z
 
+# -----------------------------
+# Symmetric InfoNCE (SimCLR-style)
+# -----------------------------
+def info_nce_symmetric(z1: torch.Tensor, z2: torch.Tensor, temp: float = 0.2) -> torch.Tensor:
+    # z1, z2: [B, C], 已 L2
+    B = z1.size(0)
+    logits12 = (z1 @ z2.T) / temp              # [B,B]
+    logits21 = (z2 @ z1.T) / temp              # [B,B]
+    labels = torch.arange(B, device=z1.device)
+    loss = nn.CrossEntropyLoss()(logits12, labels) + nn.CrossEntropyLoss()(logits21, labels)
+    return 0.5 * loss
 
-# -------------------- InfoNCE (dtype 安全) --------------------
-def info_nce(z1: torch.Tensor, z2: torch.Tensor, temp: float = 0.2):
-    """
-    z1/z2: [B, C] 已归一化
-    """
-    B, C = z1.shape
-    sim = (z1 @ z2.t()) / temp  # [B,B]
+# -----------------------------
+# 小工具：从 npz 中取特征
+# 兼容多种键名（feats / embeds / features / feat / x）
+# -----------------------------
+def _pick_feats_key(z: np.lib.npyio.NpzFile) -> np.ndarray:
+    cand = ["feats", "embeds", "features", "feat", "x"]
+    for k in cand:
+        if k in z.files:
+            arr = z[k].astype(np.float32)
+            if arr.ndim != 2:
+                raise ValueError(f"feature array must be [N,128], got {arr.shape}")
+            return arr
+    raise KeyError(f"no feature key among {cand}; actual keys={list(z.files)}")
 
-    # 构造掩码，避免自匹配
-    device = sim.device
-    dtype = sim.dtype
-    mask = torch.eye(B, device=device, dtype=torch.bool)
+# -----------------------------
+# Dataset 1: 按 identity 采样的“伪序列” (推荐)
+# 目录 root 下应是很多 *.npz（每个文件一个 ID，键 'feats':[N,128]）
+# -----------------------------
+class MarketIDSeqDataset(Dataset):
+    def __init__(self, root: str, window: int = 12, drop_prob: float = 0.15, noise_std: float = 0.20):
+        super().__init__()
+        self.root = root
+        self.window = int(window)
+        self.drop_prob = float(drop_prob)
+        self.noise_std = float(noise_std)
 
-    # 选一个“不会溢出 AMP half”的大负数
-    neg_inf = torch.finfo(sim.dtype).min if dtype.is_floating_point else -1e4
-    if dtype == torch.float16:
-        # torch.float16 最小大概 -65504
-        neg_inf = -1e4
-    sim = sim.masked_fill(mask, neg_inf)
+        if not os.path.isdir(root):
+            raise FileNotFoundError(f"ID-npz root not found: {root}")
+        self.files = sorted([os.path.join(root, f) for f in os.listdir(root) if f.endswith(".npz")])
+        if len(self.files) == 0:
+            raise RuntimeError(f"No *.npz under: {root}")
 
-    # InfoNCE：每行的 logsumexp 减去正样本得分（这里把正样本定义为对角线偏移后的位置—我们让 batch 内 1:1 对齐）
-    # 用 z1 与 z2 的同序索引为正对
-    pos = torch.diag(sim, diagonal=0)  # 这行被 mask 成了负无穷，不可用，换个写法
-    # 我们单独计算正对得分（不 mask）
-    sim_pos = (z1 * z2).sum(dim=1) / temp  # [B]
+        # 预缓存每个 ID 的样本数
+        self.sizes: List[int] = []
+        for p in self.files:
+            with np.load(p) as z:
+                feats = _pick_feats_key(z)  # [N,128]
+                self.sizes.append(feats.shape[0])
+        print(f"[MarketIDSeqDataset] {len(self.files)} IDs from {root}")
 
-    # logsumexp over row
-    lse = torch.logsumexp(sim, dim=1)      # [B]
-    loss = (lse - sim_pos).mean()
-    return loss
+    def __len__(self) -> int:
+        # 用“虚拟长度”，保证每个 epoch 有足够 iterations
+        return max(10000, len(self.files) * 20)
 
+    def _augment(self, seq: np.ndarray) -> np.ndarray:
+        # 时序 dropout（随机丢弃后用重复补齐）+ 高斯噪声 + 逐帧 L2
+        T = seq.shape[0]
+        keep = np.ones(T, dtype=bool)
+        if self.drop_prob > 0:
+            mask = (np.random.rand(T) < self.drop_prob)
+            keep = ~mask
+            if keep.sum() < max(2, int(0.6 * T)):  # 防止删太狠
+                keep[:] = True
+        xx = seq[keep]
+        if xx.shape[0] < T:
+            rep = np.random.choice(xx.shape[0], size=T - xx.shape[0], replace=True)
+            xx = np.concatenate([xx, xx[rep]], axis=0)
+        if self.noise_std > 0:
+            xx = xx + np.random.randn(*xx.shape).astype(np.float32) * self.noise_std
+        xx = xx / (np.linalg.norm(xx, axis=1, keepdims=True) + 1e-12)
+        return xx.astype(np.float32)
 
-# -------------------- 训练循环 --------------------
+    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, torch.Tensor]:
+        # 随机挑一个 ID
+        i = np.random.randint(0, len(self.files))
+        with np.load(self.files[i]) as z:
+            feats = _pick_feats_key(z)  # [N,128], 已 L2
+        N = feats.shape[0]
+        # 有放回采样 K 帧
+        sel = np.random.choice(N, size=self.window, replace=(N < self.window))
+        seq = feats[sel]  # [K,128]
+        v1 = self._augment(seq)
+        v2 = self._augment(seq)
+        return torch.from_numpy(v1), torch.from_numpy(v2)
+
+# -----------------------------
+# Dataset 2: 旧的“滑窗”数据集（留作可选微调）
+# 目录 root 下是很多轨迹窗口 *.npz，每个 npz: feats:[T,128], 可含 valid/mask
+# -----------------------------
+class WindowSeqDataset(Dataset):
+    def __init__(self, root: str, window: int = 12, stride: int = 2, jitter: int = 2, min_len: int = 8):
+        super().__init__()
+        self.window = int(window); self.stride = int(stride)
+        self.jitter = int(jitter); self.min_len = int(min_len)
+        files = sorted(glob.glob(os.path.join(root, "**", "*.npz"), recursive=True))
+        if len(files) == 0:
+            raise FileNotFoundError(f"No *.npz under: {root}")
+        self.samples: List[Tuple[str,int]] = []
+        usable = 0
+        for p in files:
+            try:
+                with np.load(p) as z:
+                    feats = _pick_feats_key(z)           # [T,128]
+                    mask  = z["valid"] if "valid" in z.files else np.ones((feats.shape[0],), np.uint8)
+                    mask = np.asarray(mask).reshape(-1).astype(np.uint8)
+            except Exception:
+                continue
+            T = feats.shape[0]
+            if T < self.window: continue
+            for s in range(0, T - self.window + 1, self.stride):
+                seg_mask = mask[s:s+self.window]
+                if seg_mask.sum() >= self.min_len:
+                    self.samples.append((p, s)); usable += 1
+        if usable == 0:
+            raise RuntimeError(f"No trainable windows under: {root}")
+        print(f"[WindowSeqDataset] {usable} windows from {len(files)} files")
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def _time_jitter(self, idx: np.ndarray, T: int) -> np.ndarray:
+        if self.jitter <= 0: return idx
+        noise = np.random.randint(-self.jitter, self.jitter+1, size=idx.shape[0])
+        jj = np.clip(idx + noise, 0, T-1)
+        return jj
+
+    def __getitem__(self, i: int) -> Tuple[torch.Tensor, torch.Tensor]:
+        p, s = self.samples[i]
+        with np.load(p) as z:
+            feats = _pick_feats_key(z)  # [T,128]
+        seg = feats[s:s+self.window]    # [W,128]
+        W = seg.shape[0]
+        idx = np.arange(W)
+        j1 = self._time_jitter(idx, W); v1 = seg[j1].copy()
+        j2 = self._time_jitter(idx, W); v2 = seg[j2].copy()
+        # 轻噪声 + L2
+        v1 = v1 + np.random.randn(*v1.shape).astype(np.float32) * 0.10
+        v2 = v2 + np.random.randn(*v2.shape).astype(np.float32) * 0.10
+        v1 = v1 / (np.linalg.norm(v1, axis=1, keepdims=True) + 1e-12)
+        v2 = v2 / (np.linalg.norm(v2, axis=1, keepdims=True) + 1e-12)
+        return torch.from_numpy(v1), torch.from_numpy(v2)
+
+# -----------------------------
+# Train loop
+# -----------------------------
 @dataclass
-class TrainConfig:
-    window: int
-    stride: int
-    jitter: int
-    batch: int
-    epochs: int
-    hidden: int
-    proj: int
-    lr: float
-    amp: bool
-    num_workers: int
-    log_interval: int
-    temp: float
+class TrainCfg:
+    window: int; batch: int; epochs: int
+    hidden: int; proj: int; lr: float; temp: float
+    amp: bool; num_workers: int; log_interval: int
+    mode: str  # "id" or "window"
+    stride: int; jitter: int   # only for window-mode
+    drop_prob: float; noise_std: float  # only for id-mode
 
-
-def train(args):
-    cfg = TrainConfig(
-        window=args.window,
-        stride=args.stride,
-        jitter=args.jitter,
-        batch=args.batch,
-        epochs=args.epochs,
-        hidden=args.hidden,
-        proj=args.proj,
-        lr=args.lr,
-        amp=args.amp,
-        num_workers=args.num_workers,
-        log_interval=args.log_interval,
-        temp=args.temp,
-    )
-
-    # 数据
-    train_set = AppEmbedWindowDataset(args.train_npz_root, window=cfg.window, stride=cfg.stride, jitter=cfg.jitter)
-    val_set   = AppEmbedWindowDataset(args.val_npz_root,   window=cfg.window, stride=cfg.stride, jitter=0)
-
-    in_dim = train_set[0][0].shape[1]
-    print(f"[Train] In-dim = {in_dim}, window = {cfg.window}")
+def build_loaders(args) -> Tuple[Dataset, Dataset, DataLoader, DataLoader]:
+    if args.mode == "id":
+        train_ds = MarketIDSeqDataset(args.train_npz_root, window=args.window,
+                                      drop_prob=args.drop_prob, noise_std=args.noise_std)
+        val_ds   = MarketIDSeqDataset(args.val_npz_root,   window=args.window,
+                                      drop_prob=args.drop_prob, noise_std=args.noise_std)
+    else:
+        train_ds = WindowSeqDataset(args.train_npz_root, window=args.window,
+                                    stride=args.stride, jitter=args.jitter)
+        val_ds   = WindowSeqDataset(args.val_npz_root,   window=args.window,
+                                    stride=args.stride, jitter=0)
 
     train_loader = DataLoader(
-        train_set, batch_size=cfg.batch, shuffle=True,
-        num_workers=cfg.num_workers, pin_memory=True, persistent_workers=(cfg.num_workers > 0),
-        drop_last=True
+        train_ds, batch_size=args.batch, shuffle=True,
+        num_workers=args.num_workers, pin_memory=True,
+        persistent_workers=(args.num_workers > 0), drop_last=True
     )
     val_loader = DataLoader(
-        val_set, batch_size=cfg.batch, shuffle=False,
-        num_workers=cfg.num_workers, pin_memory=True, persistent_workers=False,
-        drop_last=False
+        val_ds, batch_size=args.batch, shuffle=False,
+        num_workers=args.num_workers, pin_memory=True,
+        persistent_workers=False, drop_last=False
     )
+    return train_ds, val_ds, train_loader, val_loader
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = SeqEncoder(in_dim=in_dim, hidden=cfg.hidden, proj_dim=cfg.proj).to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=1e-4)
-    scaler = GradScaler(enabled=cfg.amp)
+def train(args):
+    set_seed(2025)
+
+    # Datasets & loaders
+    train_ds, val_ds, train_loader, val_loader = build_loaders(args)
+    # Auto-detect input dim
+    sample = next(iter(train_loader))[0]  # v1: [B,W,D]
+    in_dim = int(sample.shape[-1])
+    print(f"[Train] mode={args.mode}  window={args.window}  in_dim={in_dim}")
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = SeqEncoder(in_dim=in_dim, hidden=args.hidden, proj_dim=args.proj, num_layers=2).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, betas=(0.9,0.999), weight_decay=1e-2)
+    scaler = GradScaler(enabled=args.amp)
 
     best_val = float("inf")
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
 
-    for ep in range(1, cfg.epochs + 1):
-        # ---- train ----
+    for ep in range(1, args.epochs + 1):
+        # ----------------- Train -----------------
         model.train()
+        running = 0.0; nseen = 0
         pbar = tqdm(train_loader, desc=f"[Epoch {ep:03d}] train", dynamic_ncols=True)
-        running = 0.0
-        nseen = 0
-        for it, (v1, v2) in enumerate(pbar, 1):
-            v1 = v1.to(device, non_blocking=True).float()
-            v2 = v2.to(device, non_blocking=True).float()
-
+        for v1, v2 in pbar:
+            v1 = v1.to(device, dtype=torch.float32, non_blocking=True)
+            v2 = v2.to(device, dtype=torch.float32, non_blocking=True)
             opt.zero_grad(set_to_none=True)
-            with autocast(enabled=cfg.amp):
-                z1 = model(v1)
-                z2 = model(v2)
-                loss = info_nce(z1, z2, temp=cfg.temp)
-
+            with autocast(enabled=args.amp):
+                z1 = model(v1)  # [B,128]
+                z2 = model(v2)  # [B,128]
+                loss = info_nce_symmetric(z1, z2, temp=args.temp)
             scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
-
-            bs = v1.size(0)
-            running += loss.item() * bs
-            nseen += bs
-            if it % cfg.log_interval == 0:
+            bs = v1.size(0); running += loss.item() * bs; nseen += bs
+            if nseen and (nseen // args.batch) % max(1, args.log_interval) == 0:
                 pbar.set_postfix(loss=f"{running / nseen:.4f}")
-
         train_loss = running / max(1, nseen)
 
-        # ---- val ----
+        # ----------------- Val -----------------
         model.eval()
-        v_running = 0.0
-        v_seen = 0
+        v_running = 0.0; v_seen = 0
         with torch.no_grad():
-            vpbar = tqdm(val_loader, desc=f"[Epoch {ep:03d}]  val ", dynamic_ncols=True)
-            for v1, v2 in vpbar:
-                v1 = v1.to(device, non_blocking=True).float()
-                v2 = v2.to(device, non_blocking=True).float()
-                with autocast(enabled=cfg.amp):
-                    z1 = model(v1)
-                    z2 = model(v2)
-                    vloss = info_nce(z1, z2, temp=cfg.temp)
-                bs = v1.size(0)
-                v_running += vloss.item() * bs
-                v_seen += bs
-                vpbar.set_postfix(val_loss=f"{v_running / v_seen:.4f}")
-
+            vp = tqdm(val_loader, desc=f"[Epoch {ep:03d}]  val ", dynamic_ncols=True)
+            for v1, v2 in vp:
+                v1 = v1.to(device, dtype=torch.float32, non_blocking=True)
+                v2 = v2.to(device, dtype=torch.float32, non_blocking=True)
+                with autocast(enabled=args.amp):
+                    z1 = model(v1); z2 = model(v2)
+                    vloss = info_nce_symmetric(z1, z2, temp=args.temp)
+                bs = v1.size(0); v_running += vloss.item() * bs; v_seen += bs
+                vp.set_postfix(val_loss=f"{v_running / max(1,v_seen):.4f}")
         val_loss = v_running / max(1, v_seen)
         print(f"[Epoch {ep:03d}] train_loss={train_loss:.5f}  val_loss={val_loss:.5f}")
 
+        # Save best
         if val_loss < best_val:
             best_val = val_loss
             torch.save(model.state_dict(), args.out)
-            print(f"[BEST] val_loss={best_val:.5f}  -> saved to {args.out}")
+            print(f"[BEST] val_loss={best_val:.5f} -> saved to {args.out}")
 
     print(f"[DONE] best_val={best_val:.5f}  best_path={args.out}")
 
-
-# -------------------- CLI --------------------
+# -----------------------------
+# CLI
+# -----------------------------
 def parse_args():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--train_npz_root", type=str, required=True)
+    ap = argparse.ArgumentParser("Train App-Mamba (ID pseudo-seq pretrain + window optional)")
+    ap.add_argument("--train_npz_root", type=str, required=True, help="dir of per-ID .npz (id-mode) or window .npz (window-mode)")
     ap.add_argument("--val_npz_root",   type=str, required=True)
-    ap.add_argument("--out",            type=str, default="models/app_mamba_encoder.pth")
+    ap.add_argument("--out",            type=str, default="models/app_mamba_market_pretrain.pth")
 
-    ap.add_argument("--window", type=int, default=12)
-    ap.add_argument("--stride", type=int, default=2)
-    ap.add_argument("--jitter", type=int, default=2)
-
-    ap.add_argument("--batch",  type=int, default=256)
-    ap.add_argument("--epochs", type=int, default=20)
+    # model & loss
     ap.add_argument("--hidden", type=int, default=256)
     ap.add_argument("--proj",   type=int, default=128)
-    ap.add_argument("--lr",     type=float, default=1e-3)
     ap.add_argument("--temp",   type=float, default=0.2)
 
-    ap.add_argument("--amp", action="store_true")
-    ap.add_argument("--num-workers", type=int, default=2)
-    ap.add_argument("--log-interval", type=int, default=200)
-    return ap.parse_args()
+    # schedule
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--lr",     type=float, default=1e-3)
+    ap.add_argument("--batch",  type=int, default=256)
+    ap.add_argument("--amp",    action="store_true")
 
+    # dataloader
+    ap.add_argument("--num_workers", type=int, default=4)
+    ap.add_argument("--log_interval", type=int, default=200)
+
+    # sequence window
+    ap.add_argument("--window", type=int, default=12)
+    ap.add_argument("--mode",   type=str, default="id", choices=["id", "window"])
+    ap.add_argument("--stride", type=int, default=2, help="only for window-mode")
+    ap.add_argument("--jitter", type=int, default=2, help="only for window-mode")
+
+    # id-mode augmentation
+    ap.add_argument("--drop_prob", type=float, default=0.15, help="temporal dropout prob (id-mode)")
+    ap.add_argument("--noise_std", type=float, default=0.20, help="gaussian noise std (id-mode)")
+    return ap.parse_args()
 
 if __name__ == "__main__":
     args = parse_args()
