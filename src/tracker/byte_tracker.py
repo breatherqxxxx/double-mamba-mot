@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 """
 ByteTracker with Baseline / Motion / Gray-Zone Soft Fusion (drop-in)
+
+要点：
 - 两阶段关联：Stage-1 用高分检测匹配 Confirmed + Tentative（Tentative 命中才累计 hits、允许转正）
               Stage-2 用低分检测仅给 Confirmed 做补救（不触发转正）
 - 模式：
-    baseline：纯 IoU
-    motion  ：IoU 为主 + 轻量速度一致性排序扣分
-    fusion  ：IoU 门控 +【灰区】自适应融合代价（IoU/Motion/App 按动态置信度加权）
+    baseline：纯 IoU（参照历史框）
+    motion  ：IoU 参照【预测+历史混合】 + 轻量速度一致性排序扣分 + 动态门限
+    fusion  ：IoU 门控 +【灰区】自适应融合代价（IoU/Motion/App 按动态置信加权）。
+              其中 IoU 也参照【预测框】以增强遮挡/快移场景的鲁棒性
 - 输出：返回“当前帧更新过的 Confirmed 轨道”用于写 MOT 文本
-- 统计：self.last_stats 覆盖 run_tracker_eval.py 里用到的键，并新增灰区观测
+- 统计：last_stats 对齐 run_tracker_eval.py，并新增灰区与 iou_ref 观测
+
 接口：
     tracker = ByteTracker(..., mode="baseline"|"motion"|"fusion")
     tracks = tracker.update(bboxes_xyxy, scores, class_ids=None, det_features=None,
@@ -29,7 +33,9 @@ LOGGER = logging.getLogger("tracker")
 def iou_matrix(a_xyxy: np.ndarray, b_xyxy: np.ndarray) -> np.ndarray:
     """计算两组 boxes 的 IoU 矩阵，均为 xyxy 格式。"""
     if a_xyxy.size == 0 or b_xyxy.size == 0:
-        return np.zeros((len(a_xyxy), len(b_xyxy)), dtype=np.float32)
+        H = a_xyxy.shape[0] if a_xyxy.ndim > 1 else 0
+        W = b_xyxy.shape[0] if b_xyxy.ndim > 1 else 0
+        return np.zeros((H, W), dtype=np.float32)
 
     a = a_xyxy.astype(np.float32)
     b = b_xyxy.astype(np.float32)
@@ -60,7 +66,9 @@ def greedy_match_by_score(scores: np.ndarray,
     可选 thr_mask（同 shape），False 的 pair 直接忽略。
     """
     if scores.size == 0:
-        return [], list(range(scores.shape[0] if scores.ndim > 0 else 0)), list(range(scores.shape[1] if scores.ndim > 1 else 0))
+        H = scores.shape[0] if scores.ndim > 0 else 0
+        W = scores.shape[1] if scores.ndim > 1 else 0
+        return [], list(range(H)), list(range(W))
 
     H, W = scores.shape
     used_a, used_b, matches = set(), set(), []
@@ -91,7 +99,6 @@ def cosine_similarity_matrix(A: Optional[np.ndarray], B: Optional[np.ndarray]) -
         return None
     if A.size == 0 or B.size == 0:
         return None
-    # 归一化
     An = A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-6)
     Bn = B / (np.linalg.norm(B, axis=1, keepdims=True) + 1e-6)
     return np.clip(An @ Bn.T, -1.0, 1.0).astype(np.float32)
@@ -164,10 +171,10 @@ class GrayMambaCostBuilderXYXY:
         return np.clip((x - lo) / d, 0.0, 1.0)
 
     def build(self,
-              iou_mat: np.ndarray,             # T x D, IoU
-              trk_boxes: np.ndarray,           # T x 4, xyxy
+              iou_mat: np.ndarray,             # T x D, 这里我们传“预测框 IoU”
+              trk_boxes: np.ndarray,           # T x 4, xyxy（未必使用）
               det_boxes: np.ndarray,           # D x 4, xyxy
-              mot_pred_boxes: Optional[np.ndarray],   # T x 4, xyxy (可为 None)
+              mot_pred_boxes: Optional[np.ndarray],   # T x 4, xyxy（允许 None）
               trk_feats: Optional[np.ndarray],        # T x F (可为 None)
               det_feats: Optional[np.ndarray],        # D x F (可为 None)
               trk_app_age: Optional[np.ndarray],      # T, stale(帧数) (可为 None)
@@ -192,7 +199,7 @@ class GrayMambaCostBuilderXYXY:
         if gray_pairs > 0:
             used_gray = True
 
-            # Motion 距离
+            # Motion 距离（若未提供，则退化为全 1）
             if mot_pred_boxes is not None:
                 iou_m = _iou_xyxy_matrix(mot_pred_boxes, det_boxes)
                 d_mot = 1.0 - iou_m
@@ -342,12 +349,15 @@ class ByteTracker:
         app_fresh_tau: float = 5.0,
         alpha_gamma: float = 1.5,
         alpha_cap: float = 0.30,
-        appearance_weight: float = 0.0,  # CLI 传入的全局起点权重（我们保留，作为统计/后续可用）
+        appearance_weight: float = 0.0,  # 预留：全局起点权重（统计/后续可用）
 
         # EMA
         update_iou_min: float = 0.30,
         embed_update_cos_min: float = 0.50,
         ema_momentum: float = 0.90,
+
+        # 预测框增益（motion/fusion 用预测 IoU）
+        motion_predict_gain: float = 1.0,
 
         # 灰区代价构建器（fusion）
         gray_temp_mot: float = 0.50,
@@ -373,6 +383,9 @@ class ByteTracker:
         self.app_cos_gate = float(app_cos_gate)
         self.ema_momentum = float(ema_momentum)
 
+        # 预测外推增益（统一只保留一个）
+        self.motion_predict_gain = float(motion_predict_gain)
+
         # 仅用于日志
         self.reid_loaded = bool(reid_weights)
         self.app_mamba_loaded = bool(app_mamba_weights)
@@ -392,7 +405,7 @@ class ByteTracker:
         # 帧计数
         self._frame_idx = 0
 
-        # 灰区代价构建器（fusion使用；阈值用 iou_low/iou_high 做灰区边界）
+        # 灰区代价构建器（fusion 使用；阈值用 iou_low/iou_high 做灰区边界）
         self.gray_builder = None
         if self.mode == "fusion":
             gopt = _GrayOptions(
@@ -408,7 +421,7 @@ class ByteTracker:
             )
             self.gray_builder = GrayMambaCostBuilderXYXY(gopt)
 
-        # 最近一帧统计，供 run 脚本读取
+        # 最近一帧统计
         self.last_stats = {}
 
     # ---------- 内部工具 ----------
@@ -428,11 +441,32 @@ class ByteTracker:
         cy = 0.5 * (boxes_xyxy[:, 1] + boxes_xyxy[:, 3])
         return np.stack([cx, cy], axis=1).astype(np.float32)
 
-    def _motion_pred_bbox(self, t: Track) -> np.ndarray:
-        """用最近一次速度做一阶平移预测（xyxy）。"""
-        dx, dy = float(t.velocity[0]), float(t.velocity[1])
+    def _clip_box(self, box: np.ndarray, frame_shape):
+        if frame_shape is None:
+            return box.astype(np.float32)
+        H = frame_shape[0] if len(frame_shape) >= 2 else None
+        W = frame_shape[1] if len(frame_shape) >= 2 else None
+        x1, y1, x2, y2 = [float(v) for v in box]
+        if W is not None:
+            x1 = float(np.clip(x1, 0, W - 1)); x2 = float(np.clip(x2, 0, W - 1))
+        if H is not None:
+            y1 = float(np.clip(y1, 0, H - 1)); y2 = float(np.clip(y2, 0, H - 1))
+        if x2 < x1: x1, x2 = x2, x1
+        if y2 < y1: y1, y2 = y2, y1
+        return np.array([x1, y1, x2, y2], dtype=np.float32)
+
+    def _motion_pred_bbox(self, t: Track, frame_shape=None) -> np.ndarray:
+        """
+        恒速外推的预测框：中心平移（dt = time_since_update），尺度不变。
+        可用 self.motion_predict_gain 放大/缩小预测位移。
+        """
+        dt = max(1, int(t.time_since_update))
+        g = self.motion_predict_gain
+        dx = float(t.velocity[0]) * dt * g
+        dy = float(t.velocity[1]) * dt * g
         x1, y1, x2, y2 = t.bbox
-        return np.array([x1 + dx, y1 + dy, x2 + dx, y2 + dy], dtype=np.float32)
+        pred = np.array([x1 + dx, y1 + dy, x2 + dx, y2 + dy], dtype=np.float32)
+        return self._clip_box(pred, frame_shape)
 
     # ---------- 动态 α 计算（保留，供统计/兼容） ----------
     def _compute_alpha_per_track(self, tracks: List[Track], s_high_mean: float) -> np.ndarray:
@@ -511,13 +545,12 @@ class ByteTracker:
         confirmed_idx = [i for i, t in enumerate(self.tracks) if t.is_confirmed]
         tentative_idx = [i for i, t in enumerate(self.tracks) if t.is_tentative and t.time_since_update <= self.max_age]
 
-        # 计算 IoU
         unmatched_high_idx = list(range(len(b_high)))
         unmatched_confirmed = confirmed_idx.copy()
 
-        # 计算每个 confirmed 轨道的 α_i（用于统计/兼容；fusion 里不直接用它改代价）
+        # 统计所需 α
         s_high_mean = float(s_high.mean()) if len(s_high) > 0 else 0.0
-        per_alpha = self._compute_alpha_per_track([self.tracks[i] for i in confirmed_idx], s_high_mean)
+        _ = self._compute_alpha_per_track([self.tracks[i] for i in confirmed_idx], s_high_mean)
 
         # 1a) Confirmed ↔ High
         gray_used = False
@@ -525,41 +558,42 @@ class ByteTracker:
         gray_avg_w = dict(w_iou=1.0, w_mot=0.0, w_app=0.0)
 
         if confirmed_idx and len(b_high) > 0:
-            trk_boxes = np.stack([self.tracks[i].bbox for i in confirmed_idx], axis=0)  # [Nc,4]
-            ious = iou_matrix(trk_boxes, b_high)  # [Nc, Nh]
 
             if self.mode == "fusion" and self.gray_builder is not None:
-                # 准备 Motion 预测框（逐轨道一阶平移）
-                mot_pred = np.stack([self._motion_pred_bbox(self.tracks[i]) for i in confirmed_idx], axis=0)
+                # === Fusion：预测框 IoU 进入灰区融合 ===
+                pred_boxes = np.stack(
+                    [self._motion_pred_bbox(self.tracks[i], frame_shape) for i in confirmed_idx], axis=0
+                )  # [Nc,4]
+                ious_pred = iou_matrix(pred_boxes, b_high)  # [Nc,Nh]
 
-                # 准备外观特征（如果某些轨道没有模板，用 0 向量对齐维度；若 det 没特征则传 None）
+                # 外观特征
                 trk_feats = None
                 det_feats = None
                 if f_high is not None and f_high.size > 0:
                     F = f_high.shape[1]
                     tmat = []
+                    ok = True
                     for idx in confirmed_idx:
                         ft = self.tracks[idx].feat
                         if ft is None or ft.size == 0:
                             tmat.append(np.zeros((F,), dtype=np.float32))
                         else:
                             if ft.shape[0] != F:
-                                # 维度不一致时，放弃使用外观（防御性处理）
-                                tmat = None
+                                ok = False
                                 break
                             tmat.append(ft.astype(np.float32))
-                    if tmat is not None:
-                        trk_feats = np.stack(tmat, 0)       # [Nc,F]
-                        det_feats = f_high.astype(np.float32)  # [Nh,F]
-                # 新鲜度（用 stale 近似）
+                    if ok:
+                        trk_feats = np.stack(tmat, 0)            # [Nc,F]
+                        det_feats = f_high.astype(np.float32)    # [Nh,F]
+
                 trk_age = np.array([self.tracks[i].stale for i in confirmed_idx], dtype=np.float32)
 
-                # 代价矩阵（含灰区融合）
+                # 这里把 IoU 定义为“预测框 IoU”，motion 距离设 None（避免重复计分）
                 cost, dbg = self.gray_builder.build(
-                    iou_mat=ious,
-                    trk_boxes=trk_boxes,
+                    iou_mat=ious_pred,
+                    trk_boxes=pred_boxes,
                     det_boxes=b_high,
-                    mot_pred_boxes=mot_pred,
+                    mot_pred_boxes=None,
                     trk_feats=trk_feats,
                     det_feats=det_feats,
                     trk_app_age=trk_age,
@@ -568,19 +602,46 @@ class ByteTracker:
                 gray_pairs = int(dbg["gray_pairs"])
                 gray_avg_w = dbg["avg_w"]
 
-                # 用“分值 = -cost”做贪心匹配；无效 pair(cost>=large) 置为 False
                 LARGE = 1e6
                 thr_mask = (cost < LARGE)
                 scores = -cost
                 matches, um_c, um_h = greedy_match_by_score(scores, thr_mask=thr_mask)
 
             else:
-                # baseline / motion：保守 IoU 门 & IoU 分数贪心
-                thr_mask = (ious >= self.iou_high)
-                fused = ious.copy()
+                # === Baseline/Motion：同时算历史 & 预测 IoU ===
+                hist_boxes = np.stack([self.tracks[i].bbox for i in confirmed_idx], axis=0)
+                pred_boxes = np.stack(
+                    [self._motion_pred_bbox(self.tracks[i], frame_shape) for i in confirmed_idx], axis=0
+                )
+
+                ious_hist = iou_matrix(hist_boxes, b_high)
+                ious_pred = iou_matrix(pred_boxes, b_high)
+
+                # 速度相对尺度 → 混合系数 lam（仅 motion 有意义；baseline 设 0）
+                if self.mode == "motion":
+                    v_rel_list, lam_list = [], []
+                    for idx in confirmed_idx:
+                        t = self.tracks[idx]
+                        v = float(np.linalg.norm(t.velocity))
+                        x1, y1, x2, y2 = t.bbox
+                        diag = max(1e-6, math.hypot(x2 - x1, y2 - y1))
+                        v_rel = v / diag
+                        v_rel_list.append(v_rel)
+                        lam_list.append(min(1.0, max(0.0, self.motion_predict_gain * v_rel)))
+                    lam_vec = np.array(lam_list, dtype=np.float32).reshape(-1, 1)  # [Nc,1]
+                    v_rel_mean = float(np.mean(v_rel_list)) if len(v_rel_list) else 0.0
+                    thr_dyn = np.clip(self.iou_high - 0.06 * lam_vec, self.iou_low, self.iou_high)  # [Nc,1]
+                else:
+                    lam_vec = np.zeros((len(confirmed_idx), 1), dtype=np.float32)
+                    v_rel_mean = 0.0
+                    thr_dyn = np.full((len(confirmed_idx), 1), self.iou_high, dtype=np.float32)
+
+                # 过门：max(hist, pred) 与动态阈；排名：混合 IoU
+                thr_mask = (np.maximum(ious_hist, ious_pred) >= thr_dyn)
+                fused = (1.0 - lam_vec) * ious_hist + lam_vec * ious_pred  # [Nc,Nh]
 
                 if self.mode == "motion":
-                    # 速度一致性软成本：与检测中心位移方向/幅度差异过大，稍微扣一点分（不超过0.05）
+                    # 方向一致性小惩罚
                     det_centers = self._centers(b_high)
                     for ridx, ti in enumerate(confirmed_idx):
                         v = self.tracks[ti].velocity
@@ -596,6 +657,15 @@ class ByteTracker:
 
                 matches, um_c, um_h = greedy_match_by_score(fused, thr_mask=thr_mask)
 
+                # 记录 motion 观测
+                try:
+                    self.last_stats["v_rel_mean"] = float(v_rel_mean)
+                    self.last_stats["gate_dyn"] = float(thr_dyn.mean())
+                    ref = "pred" if float(ious_pred.mean()) >= float(ious_hist.mean()) else "hist"
+                    self.last_stats["iou_ref"] = ref
+                except Exception:
+                    pass
+
             # 应用匹配结果
             for (ci, hj) in matches:
                 t = self.tracks[confirmed_idx[ci]]
@@ -606,21 +676,20 @@ class ByteTracker:
             unmatched_confirmed = [confirmed_idx[i] for i in um_c]
             unmatched_high_idx = um_h
 
-            # 打印灰区信息
             if self.mode == "fusion":
                 if (self._frame_idx % 100) == 0:
                     print(f"[gray] f{self._frame_idx} used={gray_used} "
                           f"pairs={gray_pairs} "
                           f"w={gray_avg_w['w_iou']:.2f}/{gray_avg_w['w_mot']:.2f}/{gray_avg_w['w_app']:.2f}")
 
-        # 1b) Tentative ↔ 剩余 High（Tentative 命中才累积 hits、到阈值转正）
+        # 1b) Tentative ↔ 剩余 High（Tentative 阶段保持保守：用历史框 IoU）
         if tentative_idx and len(unmatched_high_idx) > 0:
             rem_high = b_high[unmatched_high_idx]
             rem_feat = f_high[unmatched_high_idx] if (f_high is not None) else None
             ious = iou_matrix(np.stack([self.tracks[i].bbox for i in tentative_idx], axis=0), rem_high)
             thr_mask = (ious >= self.iou_high)
 
-            fused = ious.copy()  # Tentative 阶段不引入 appearance，保持保守
+            fused = ious.copy()
             matches, um_t, um_h2 = greedy_match_by_score(fused, thr_mask=thr_mask)
 
             for (ti, hj) in matches:
@@ -645,7 +714,14 @@ class ByteTracker:
 
         # ---- Stage-2：低分检测，只给“仍未匹配的 Confirmed”做补救（不触发 hits 累计，不更新外观模板）----
         if unmatched_confirmed and len(b_low) > 0:
-            ious = iou_matrix(np.stack([self.tracks[i].bbox for i in unmatched_confirmed], axis=0), b_low)
+            if self.mode in ("motion", "fusion"):
+                conf_boxes2 = np.stack(
+                    [self._motion_pred_bbox(self.tracks[i], frame_shape) for i in unmatched_confirmed], axis=0
+                )
+            else:
+                conf_boxes2 = np.stack([self.tracks[i].bbox for i in unmatched_confirmed], axis=0)
+
+            ious = iou_matrix(conf_boxes2, b_low)
             thr_mask = (ious >= self.iou_low)
             fused = ious.copy()
             matches, um_c2, um_l = greedy_match_by_score(fused, thr_mask=thr_mask)
@@ -689,6 +765,11 @@ class ByteTracker:
             float(s_high.mean()) if len(s_high) > 0 else 0.0
         ))) if self.mode == "fusion" else 0.0
 
+        # ⬇⬇⬇ 新增：把上面 motion 分支里算过的 v_rel_mean / thr_dyn 保留下来
+        v_rel_mean_logged = locals().get("v_rel_mean", None)
+        thr_dyn_obj = locals().get("thr_dyn", None)
+        gate_dyn_logged = float(thr_dyn_obj.mean()) if thr_dyn_obj is not None else None
+
         self.last_stats = {
             "alpha": float(alpha_logged),
             "use_app": float(use_app),
@@ -710,6 +791,11 @@ class ByteTracker:
             "w_iou": float(gray_avg_w["w_iou"] if self.mode == "fusion" else 1.0),
             "w_mot": float(gray_avg_w["w_mot"] if self.mode == "fusion" else 0.0),
             "w_app": float(gray_avg_w["w_app"] if self.mode == "fusion" else 0.0),
+            # IoU 参照（hist / pred）
+            "iou_ref": "pred" if (self.mode in ("motion", "fusion")) else "hist",
+            # ⬇⬇⬇ 新增的两项
+            "v_rel_mean": (float(v_rel_mean_logged) if v_rel_mean_logged is not None else None),
+            "gate_dyn": (float(gate_dyn_logged) if gate_dyn_logged is not None else None),
         }
 
         return out_tracks
